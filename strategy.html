@@ -6,11 +6,11 @@
 <title>Маленькая война — пошаговая стратегия</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:radial-gradient(1400px 700px at 50% -25%,#16233c 0%,#0b1220 55%);color:#e5e7eb;font-family:'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;align-items:flex-start;padding:14px;min-height:100vh}
+body{background:radial-gradient(1400px 700px at 50% -25%,#16233c 0%,#0b1220 55%);color:#e5e7eb;font-family:'Segoe UI',system-ui,sans-serif;display:flex;justify-content:center;align-items:flex-start;padding:14px;min-height:100vh;touch-action:manipulation;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain}
 #app{display:flex;flex-direction:column;gap:10px;width:1112px;max-width:100%}
 #main{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
 #boardWrap{position:relative;line-height:0;border:2px solid #1f2937;border-radius:12px;overflow:hidden;box-shadow:0 18px 46px rgba(0,0,0,.55);flex:1 1 540px;min-width:0;max-width:772px}
-canvas{display:block;width:100%;height:auto;cursor:pointer;background:#4d8140}
+canvas{display:block;width:100%;height:auto;cursor:pointer;background:#4d8140;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #panel{flex:1 1 300px;min-width:300px;display:flex;flex-direction:column;gap:10px}
 .box{background:#111827;border:1px solid #1f2937;border-radius:12px;padding:11px 12px}
 .lbl{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:10.5px;text-transform:uppercase;letter-spacing:1.2px;color:#6b7280;margin-bottom:9px}
@@ -46,6 +46,12 @@ canvas{display:block;width:100%;height:auto;cursor:pointer;background:#4d8140}
 #sndBtn{padding:12px 12px;border:1px solid #374151;border-radius:10px;background:#1f2937;font-size:15px;line-height:1;cursor:pointer;transition:.15s}
 #sndBtn:hover{background:#374151}
 #sndBtn.off{opacity:.45}
+/* ===== СЕНСОРНЫЙ ВВОД / КНОПКА ОТМЕНЫ ===== */
+button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#cancelBtn{position:absolute;top:8px;right:8px;z-index:6;padding:9px 13px;border:1px solid #dc2626;border-radius:9px;background:rgba(127,29,29,.94);color:#fecaca;font-family:inherit;font-weight:800;font-size:12.5px;cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.45);transition:.15s}
+#cancelBtn:hover{background:#7f1d1d}
+#cancelBtn[hidden]{display:none}
+#mBar{display:none}
 /* ===== ПАНЕЛЬ ИНФОРМАЦИИ ===== */
 #info{min-height:210px}
 .uhead{display:flex;align-items:center;gap:9px;margin-bottom:9px}
@@ -144,13 +150,56 @@ canvas{display:block;width:100%;height:auto;cursor:pointer;background:#4d8140}
 #mResume[hidden]{display:none}
 #mFoot{margin-top:14px;font-size:11px;color:#4b5563;letter-spacing:.4px}
 @media(max-width:760px){
- #panel{min-width:0}
- #shop{grid-template-columns:repeat(2,1fr)}
- #hint{white-space:normal}
+ body{padding:8px 8px 88px}
+ #main{display:contents}
+ #boardWrap{order:1;flex:none;max-width:none}
+ #panel{order:2;flex:none;min-width:0}
+ #shopBar{order:3}
+ #topbar{padding:7px 8px;gap:6px;row-gap:6px}
  #topbar .brand{display:none}
- .res.base{min-width:132px}
+ .res{padding:5px 8px;gap:7px}
+ .res.base{min-width:0}
+ .bw{min-width:84px}
+ #turnPill{min-width:80px;padding:5px 9px}
+ .actions{margin-left:0;flex:1;justify-content:flex-end;flex-wrap:wrap;gap:7px}
+ #endBtn,#resetBtn,#menuBtn,#sndBtn{padding:10px 11px;font-size:12.5px}
+ .box{padding:9px 10px}
+ #info{min-height:0}
+ #log{max-height:84px}
+ #shop{grid-template-columns:repeat(2,1fr);gap:7px}
+ #bShop{gap:7px}
+ #hint{white-space:normal;font-size:11px}
  #mRules{grid-template-columns:repeat(2,1fr)}
  #mDiff{grid-template-columns:1fr}
+ #menuCard{padding:22px 16px 18px;border-radius:16px}
+ #mTitle{font-size:30px}
+ #mSub{font-size:11px;margin-bottom:14px}
+ /* нижняя панель действий — всегда под пальцем */
+ #mBar{display:flex;position:fixed;left:8px;right:8px;bottom:8px;z-index:40;gap:8px;padding:8px;background:rgba(13,19,33,.95);border:1px solid #1f2937;border-radius:13px;box-shadow:0 12px 34px rgba(0,0,0,.6);backdrop-filter:blur(6px)}
+ #mBar button{flex:1;padding:14px 10px;border:1px solid #374151;border-radius:10px;background:#1f2937;color:#d1d5db;font-family:inherit;font-weight:800;font-size:15px;cursor:pointer}
+ #mEnd{border:none!important;background:linear-gradient(180deg,#22c55e,#16a34a)!important;color:#052e16!important;box-shadow:0 6px 18px rgba(34,197,94,.28)}
+ #mEnd:disabled{background:#1f2937!important;color:#6b7280!important;box-shadow:none}
+ #mCancel{border-color:#dc2626!important;color:#fecaca!important;background:#4c1418!important}
+ #mCancel:disabled{opacity:.45}
+}
+@media(max-width:480px){
+ .res .s{display:none}
+ .res .ic{font-size:16px}
+ .res .v{font-size:13.5px}
+ .bw{min-width:70px}
+ #turnPill{min-width:66px}
+ #turnText{font-size:12px}
+ #shop{grid-template-columns:repeat(2,1fr)}
+ .sIc{width:32px;height:32px;font-size:17px}
+ .uic{width:36px;height:36px;font-size:19px}
+ .sCard{padding:7px 8px}
+ #mRules{grid-template-columns:1fr}
+ #mRules div{padding:8px 10px}
+ #mTitle{font-size:26px}
+ .dBtn{padding:12px 8px}
+ #overCard{padding:20px 16px}
+ #overTitle{font-size:26px}
+ #overText{font-size:12.5px}
 }
 </style>
 </head>
@@ -212,6 +261,7 @@ canvas{display:block;width:100%;height:auto;cursor:pointer;background:#4d8140}
   <div id="main">
     <div id="boardWrap">
       <canvas id="cv" width="768" height="512"></canvas>
+      <button id="cancelBtn" hidden>✕ Отмена</button>
       <div id="over" hidden>
         <div id="overCard">
           <div id="overTitle">ПОБЕДА!</div>
@@ -243,9 +293,13 @@ canvas{display:block;width:100%;height:auto;cursor:pointer;background:#4d8140}
       </span>
     </div>
     <div id="shop"></div>
-    <div class="lbl" style="margin-top:2px"><span>Постройки</span><span class="tip">клавиши 5–7 · клик по равнине в зоне вашего штаба</span></div>
+    <div class="lbl" style="margin-top:2px"><span>Постройки</span><span class="tip">клавиши 5–7 · тап/клик по равнине в зоне вашего штаба</span></div>
     <div id="bShop"></div>
-    <div id="hint">Клик — выбор, движение, атака · <kbd>1</kbd>–<kbd>4</kbd> — найм · <kbd>5</kbd>–<kbd>7</kbd> — постройки · <kbd>E</kbd> — завершить ход · <kbd>ПКМ</kbd>/<kbd>Esc</kbd> — отмена · цель — разрушить штаб врага</div>
+    <div id="hint">Тап/клик — выбор, движение, атака · <kbd>1</kbd>–<kbd>4</kbd> — найм · <kbd>5</kbd>–<kbd>7</kbd> — постройки · <kbd>E</kbd> — завершить ход · <kbd>ПКМ</kbd>/<kbd>Esc</kbd>/✕ — отмена · цель — разрушить штаб врага</div>
+  </div>
+  <div id="mBar">
+    <button id="mCancel" disabled>✕ Отмена</button>
+    <button id="mEnd">Завершить ход ➜</button>
   </div>
 </div>
 <script>
@@ -650,10 +704,11 @@ function buildMode(type){
 }
 function cancelMode(){
  if(!S||S.busy)return;
- if(S.spawn){S.spawn=null;updateHUD();}
- else if(S.build){S.build=null;updateHUD();}
- else if(S.selB){S.selB=null;updateInfo();}
- else if(S.sel){deselect();updateInfo();}
+ if(S.spawn)S.spawn=null;
+ else if(S.build)S.build=null;
+ else if(S.selB)S.selB=null;
+ else if(S.sel)deselect();
+ updateHUD();
 }
 async function playerMove(u,x,y){
  S.busy=true;updateHUD();
@@ -1322,6 +1377,8 @@ function updateHUD(){
  }
  $('endBtn').disabled=S.busy||S.turn!==0||S.winner!=null;
  $('endBtn').textContent=S.turn===0?'Завершить ход ➜':'Ход противника…';
+ const me=$('mEnd');
+ if(me){me.disabled=$('endBtn').disabled;me.textContent=$('endBtn').textContent;}
  renderLog();
  updateInfo();
 }
@@ -1422,6 +1479,7 @@ function bcard(b,isSel){
 }
 function updateInfo(){
  if(!S)return;
+ if(hover&&!inB(hover.x,hover.y))hover=null;
  const el=$('info'),lbl=$('infoLbl');
  const sel=S.sel,selB=S.selB,h=hover;
  const hu=h?unitAt(h.x,h.y):null;
@@ -1482,6 +1540,14 @@ function updateInfo(){
  }
  lbl.textContent=head;
  el.innerHTML=html;
+ syncCancelBtn();
+}
+function syncCancelBtn(){
+ const b=$('cancelBtn'),mc=$('mCancel');
+ if(!b)return;
+ const on=!!(S&&!S.busy&&S.turn===0&&S.winner==null&&(S.spawn||S.build||S.sel||S.selB));
+ b.hidden=!on;
+ if(mc){mc.disabled=!on;}
 }
 /* ===== UI ===== */
 function buildShop(){
@@ -1522,15 +1588,26 @@ function cellXY(e){
  const r=cv.getBoundingClientRect();
  return{x:Math.floor((e.clientX-r.left)*W/r.width/CELL),y:Math.floor((e.clientY-r.top)*H/r.height/CELL)};
 }
-cv.addEventListener('click',e=>{const c=cellXY(e);handleClick(c.x,c.y);});
+function tapCell(e){
+ if(e.pointerType==='mouse'&&e.button!==0)return;
+ const c=cellXY(e);
+ if(!inB(c.x,c.y))return;
+ hover=c;
+ handleClick(c.x,c.y);
+ updateInfo();
+}
+cv.addEventListener('pointerdown',tapCell);
 cv.addEventListener('mousemove',e=>{
  const c=cellXY(e);
+ if(!inB(c.x,c.y)){if(hover){hover=null;updateInfo();}return;}
  const changed=!hover||hover.x!==c.x||hover.y!==c.y;
  hover=c;
  if(changed)updateInfo();
 });
 cv.addEventListener('mouseleave',()=>{hover=null;updateInfo();});
 cv.addEventListener('contextmenu',e=>{e.preventDefault();cancelMode();});
+/* предотвращаем зум двойным тапом и выделение текста при долгом тапе */
+['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){cancelMode();return;}
  if(!S||S.busy||S.turn!==0||S.winner!=null||!$('menu').hidden)return;
@@ -1557,6 +1634,9 @@ $('info').addEventListener('click',e=>{
  }
 });
 $('endBtn').addEventListener('click',endTurn);
+$('mEnd').addEventListener('click',endTurn);
+$('mCancel').addEventListener('click',cancelMode);
+$('cancelBtn').addEventListener('click',cancelMode);
 $('resetBtn').addEventListener('click',()=>{if(S)newGame(S.diff);});
 $('menuBtn').addEventListener('click',showMenu);
 $('sndBtn').addEventListener('click',()=>{
