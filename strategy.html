@@ -2247,7 +2247,22 @@ $('sndBtn').textContent=muted?'🔇':'🔊';
 if(muted)$('sndBtn').classList.add('off');
 showMenu();
 draw();
+/* если 3D-движок не подхватился — предлагаем переключиться */
+setTimeout(()=>{
+ if(!document.body.classList.contains('eng3d')){
+  const foot=$('mFoot');
+  if(foot&&!document.getElementById('mEngineBtn')){
+   const b=document.createElement('button');
+   b.id='mEngineBtn';
+   b.textContent='🎮 3D-движок (Three.js)';
+   b.style.cssText='margin-top:8px;padding:8px 12px;border:1px solid #2d3d5f;border-radius:10px;background:#101a2c;color:#cbd5e1;font-family:inherit;font-weight:700;font-size:12px;cursor:pointer';
+   b.addEventListener('click',()=>{location.search='';});
+   foot.parentNode.insertBefore(b,foot);
+  }
+ }
+},1200);
 
 </script>
+<script type="module" src="engine3d.js"></script>
 </body>
 </html>
