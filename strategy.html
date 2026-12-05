@@ -147,7 +147,19 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #mDiff{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;perspective:700px}
 #mMapLbl{margin:15px 0 8px;font-size:10.5px;text-transform:uppercase;letter-spacing:1.4px;color:#6b7280;font-weight:800}
 #mMapLbl::before{content:'';display:inline-block;width:8px;height:8px;border-radius:3px;background:#fbbf24;margin-right:7px;box-shadow:0 0 8px rgba(251,191,36,.65)}
-#mMap{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;perspective:700px}
+#mMap{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;perspective:700px}
+#mModeLbl{margin:15px 0 8px;font-size:10.5px;text-transform:uppercase;letter-spacing:1.4px;color:#6b7280;font-weight:800}
+#mModeLbl::before{content:'';display:inline-block;width:8px;height:8px;border-radius:3px;background:#34d399;margin-right:7px;box-shadow:0 0 8px rgba(52,211,153,.6)}
+#mModes{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;perspective:700px}
+.modeBtn{padding:11px 6px;border:1px solid #24324f;border-radius:12px;background:linear-gradient(180deg,#101a2c,#0b1220);color:#cbd5e1;font-family:inherit;font-weight:800;font-size:13px;cursor:pointer;transition:.18s;transition:transform .18s cubic-bezier(.2,.7,.3,1.4),box-shadow .18s,border-color .18s,background .18s}
+.modeBtn em{display:block;font-style:normal;font-size:21px;margin-bottom:4px}
+.modeBtn b{display:block;font-size:13px}
+.modeBtn span{display:block;font-weight:400;font-size:10px;color:#6b7280;margin-top:3px;line-height:1.35}
+.modeBtn:hover{transform:translateY(-5px) rotateX(14deg);transform-origin:bottom center;border-color:#3b82f6;box-shadow:0 16px 26px rgba(0,0,0,.5)}
+.modeBtn.active{border-color:#34d399;background:linear-gradient(180deg,#0f2e26,#0b211c);color:#a7f3d0;box-shadow:0 0 0 2px rgba(52,211,153,.28);transform:translateY(-3px) rotateX(8deg);transform-origin:bottom center}
+.modeBtn.active span{color:#34d399}
+#mModeInfo{margin-top:10px;padding:10px 12px;border:1px dashed #2d3d5f;border-radius:12px;background:rgba(13,21,36,.75);color:#9fb0cc;font-size:12.5px;line-height:1.55}
+#mModeInfo b{color:#fde68a}
 .mapBtn{padding:10px 6px;border:1px solid #24324f;border-radius:12px;background:linear-gradient(180deg,#101a2c,#0b1220);color:#cbd5e1;font-family:inherit;font-weight:800;font-size:13px;cursor:pointer;transition:.18s;transition:transform .18s,box-shadow .18s,border-color .18s,background .18s}
 .mapBtn em{display:block;font-style:normal;font-size:20px;margin-bottom:4px}
 .mapBtn b{display:block;font-size:13px}
@@ -194,6 +206,7 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
  #hint{white-space:normal;font-size:11px}
  #mRules{grid-template-columns:repeat(2,1fr)}
  #mMap{grid-template-columns:repeat(2,1fr)}
+ #mModes{grid-template-columns:1fr}
  #mDiff{grid-template-columns:1fr}
  #menuCard{padding:22px 16px 18px;border-radius:16px}
  #mTitle{font-size:30px}
@@ -237,9 +250,16 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
   </div>
   <div id="menuCard">
     <div id="mTitle">⚔️ Маленькая война</div>
-    <div id="mSub">пошаговая стратегия · 4 карты · маг · рынок · баррикады</div>
+    <div id="mSub">пошаговая стратегия · 5 карт · 3 режима · маг · рынок</div>
+    <div id="mModeLbl">Режим игры</div>
+    <div id="mModes">
+      <button class="modeBtn active" data-mode="classic"><em>🗺️</em><b>Классика</b><span>разрушить штаб врага</span></button>
+      <button class="modeBtn" data-mode="defense"><em>🛡️</em><b>Оборона деревни</b><span>выстоять 10 ходов</span></button>
+      <button class="modeBtn" data-mode="skirmish"><em>⚔️</em><b>Быстрый бой</b><span>арена, враг богаче</span></button>
+    </div>
+    <div id="mModeInfo" hidden></div>
     <div id="mRules">
-      <div><i>🎯</i><b>Цель</b><span>разрушить штаб противника (200 HP)</span></div>
+      <div><i>🎯</i><b>Цель</b><span id="mGoalTxt">разрушить штаб противника (200 HP)</span></div>
       <div><i>🔮</i><b>Маг</b><span>бьёт по площади: цель и соседи</span></div>
       <div><i>🏪</i><b>Рынок</b><span>+доход за каждую вашу деревню</span></div>
       <div><i>🗼</i><b>Башни</b><span>стреляют по врагам в радиусе 2</span></div>
@@ -257,6 +277,7 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
       <button class="mapBtn" data-m="river"><em>🌊</em><b>Река</b><span>река, два моста</span></button>
       <button class="mapBtn" data-m="islands"><em>🏝️</em><b>Острова</b><span>вода и леса</span></button>
       <button class="mapBtn" data-m="arena"><em>🏜️</em><b>Арена</b><span>открытое поле</span></button>
+      <button class="mapBtn" data-m="village"><em>🛡️</em><b>Защита деревни</b><span>оборона от волн</span></button>
     </div>
     <button id="mResume" hidden>▶ Продолжить</button>
     <div id="mFoot">Совет: фермы и рынки — экономика · башни — защита · маг — массовый урон</div>
@@ -372,33 +393,33 @@ function quadPath(c,x,y){
  c.lineTo(q.xb+q.wb,q.yb);c.lineTo(q.xb,q.yb);c.closePath();
 }
 const MAPS={
- classic:{name:'Классика',icon:'⚔️',desc:'лес, горы и баррикады',rows:[
-  'F..M..F.....',
-  'M...FM.F..H.',
-  '.MVX...M..VF',
-  '...F.VXMFM..',
-  '..MF.M.VXF..',
-  'F.V..M.XVM..',
-  '.B..FM.F..XM',
-  '.....F..M..F']},
+ classic:{name:'Классика',icon:'⚔️',desc:'рощи, горы и баррикады',rows:[
+  'FF..M..FF...',
+  'F.....M...H.',
+  '.MVX......V.',
+  '....V.X.MF..',
+  '..M...V.XMFF',
+  '.V..M.X.VM..',
+  '.B.FF....XM.',
+  '......FF..M.']},
  river:{name:'Река',icon:'🌊',desc:'река и два моста',rows:[
-  'F..M.W.M...F',
-  'M....W.F..H.',
-  '..V.X..M.V.F',
-  'M..V.W.M...F',
-  '..FM.W.VFM..',
+  'FF..M.W.M...',
+  'M....W....H.',
+  '..V.X..M.V..',
+  'M..V.W.M..FF',
+  '..FM.W.VFFM.',
   '.V.....X..VM',
-  '.B...W.F..XM',
+  '.B...W.FF.XM',
   '.....WF..M.F']},
- islands:{name:'Острова',icon:'🏝️',desc:'вода и узкие проходы',rows:[
-  'F..M...M....',
-  '.W..F...W.H.',
+ islands:{name:'Острова',icon:'🏝️',desc:'вода и леса',rows:[
+  'FF.M...M....',
+  '.W..FF..W.H.',
   '.W.V.X.X.VW.',
-  '..W...F...W.',
+  '..W...FF..W.',
   '.XW.V...VWX.',
-  'F.W...M...WF',
+  '.W...M...W.F',
   '.B.W.F.F.W..',
-  '..F...M...F.']},
+  '.....M...F..']},
  arena:{name:'Арена',icon:'🏜️',desc:'открытое поле, быстрый бой',rows:[
   '....M..M....',
   '..V.....V.H.',
@@ -407,8 +428,32 @@ const MAPS={
   '......M.....',
   '.V...X.X..V.',
   '.B.........M',
-  '....M..M....']}};
-let selMap='classic';
+  '....M..M....']},
+ village:{name:'Защита деревни',icon:'🛡️',desc:'оборона: враг идёт волнами',rows:[
+  '..M.......H.',
+  '.F..M..F....',
+  '..F.....F...',
+  '....X.X.....',
+  '..F.....M...',
+  '.V..M..V....',
+  '..V.....V...',
+  '.....B......']}};
+const DEF_TURNS=10;                                   /* сколько ходов держать оборону */
+let selMap='classic',selMode='classic';
+const MODE_NAME={classic:'Классика',defense:'Оборона',skirmish:'Быстрый бой'};
+const MODE_INFO={
+ defense:'<b>🛡 Оборона деревни.</b> Враг идёт волнами с севера и каждый ход получает всё больше золота. Выстоять нужно <b>'+DEF_TURNS+' ходов</b>: не дайте врагу захватить все деревни и разрушить ваш штаб.',
+ skirmish:'<b>⚔️ Быстрый бой.</b> Арена, открытое поле без укрытий. Враг начинает с запасом <b>+60 золота</b> — цель обычная: уничтожить его штаб.'};
+function applyModeUI(){
+ document.querySelectorAll('.modeBtn').forEach(x=>x.classList.toggle('active',x.dataset.mode===selMode));
+ const fixed=selMode!=='classic';
+ $('mMapLbl').hidden=fixed;$('mMap').hidden=fixed;
+ const info=$('mModeInfo');
+ if(info){info.hidden=!fixed;if(fixed)info.innerHTML=MODE_INFO[selMode]||'';}
+ const g=$('mGoalTxt');
+ if(g)g.textContent=selMode==='defense'?'выстоять '+DEF_TURNS+' ходов и удержать деревни'
+  :selMode==='skirmish'?'разрушить штаб врага на арене':'разрушить штаб противника (200 HP)';
+}
 const TYPES={
  warrior:{name:'Ратник',cost:60,hp:100,atk:30,range:1,move:3,icon:'⚔',desc:'Боец ближнего боя — дёшево и надёжно'},
  archer:{name:'Лучник',cost:80,hp:75,atk:24,range:2,move:3,icon:'🏹',desc:'Бьёт с 2 клеток — враг с расстояния не ответит'},
@@ -546,14 +591,20 @@ function buildMap(mapId){
 function findHq(side){for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const t=S.map[y][x];if(t.t==='hq'&&t.owner===side)return{x,y};}return null;}
 function spawnUnit(type,side,x,y){
  const d=TYPES[type];
- const u={type,side,x,y,px:x*CELL,py:y*CELL,ox:0,oy:0,hp:d.hp,maxHp:d.hp,lvl:1,atk:d.atk,heal:d.heal||0,moved:false,acted:false,dead:false,id:++UID};
+ const u={type,side,x,y,px:x*CELL,py:y*CELL,ox:0,oy:0,hp:d.hp,maxHp:d.hp,lvl:1,atk:d.atk,heal:d.heal||0,move:d.move,moved:false,acted:false,dead:false,id:++UID};
  S.units.push(u);return u;
 }
 function spawnTiles(side){
- const h=S.hq[side],out=[];
+ const h=S.hq[side],out=[],alt=[];
  for(const[dx,dy]of DIRS){const x=h.x+dx,y=h.y+dy;
-  if(inB(x,y)&&tile(x,y).t!=='mountain'&&tile(x,y).t!=='water'&&tile(x,y).t!=='hq'&&tile(x,y).t!=='barricade'&&!unitAt(x,y)&&!buildAt(x,y))out.push({x,y});}
- return out;
+  if(!inB(x,y))continue;
+  const t=tile(x,y).t;
+  if(t==='mountain'||t==='water'||t==='hq'||t==='barricade')continue;
+  if(unitAt(x,y)||buildAt(x,y))continue;
+  if(t==='forest')alt.push({x,y});          /* в лесу — только если больше некуда */
+  else out.push({x,y});}
+ out.sort((a,b)=>(tile(a.x,a.y).t==='village'?1:0)-(tile(b.x,b.y).t==='village'?1:0));
+ return out.length?out:alt;
 }
 function capture(u){
  const t=tile(u.x,u.y);
@@ -579,7 +630,7 @@ function computeReach(u){
    if(buildAt(nx,ny))continue;
    const occ=unitAt(nx,ny);
    if(occ&&occ!==u)continue;
-   const nc=cur.c+(t.t==='forest'?2:1);
+   const nc=cur.c+(dx&&dy?2:1)+(t.t==='forest'?1:0);   /* диагональ дороже, лес — +1 */
    if(nc>u.move)continue;
    const nk=key(nx,ny);
    if(!dist.has(nk)||nc<dist.get(nk).c){dist.set(nk,{c:nc,prev:ck});pq.push({x:nx,y:ny,c:nc});}
@@ -712,12 +763,15 @@ async function moveUnit(u,path){
  u.px=u.x*CELL;u.py=u.y*CELL;
  capture(u);
 }
-function win(side){
+function win(side,txt){
  S.winner=side;S.busy=false;
  sound(side===0?'win':'lose');
  $('overTitle').textContent=side===0?'🏆 ПОБЕДА!':'💀 ПОРАЖЕНИЕ';
  $('overTitle').style.color=side===0?'#86efac':'#fca5a5';
- $('overText').textContent=(side===0?'Штаб врага разрушен — вы выиграли!':'Ваш штаб уничтожен...')+
+ const def=S&&S.mode==='defense'
+  ?(side===0?'Выстояли — деревня спасена!':'Деревня пала...')
+  :(side===0?'Штаб врага разрушен — вы выиграли!':'Ваш штаб уничтожен...');
+ $('overText').textContent=(txt||def)+
   '  ·  Ходов: '+S.turnNo+' · Убито врагов: '+S.stats.kills+' · Построено: '+S.stats.built+' · Улучшено: '+S.stats.upg;
  $('over').hidden=false;
  updateHUD();
@@ -743,6 +797,7 @@ async function towerPhase(side){
 async function startTurn(side){
  const inc=income(side);
  S.gold[side]+=inc;
+ if(side===1&&S.mode==='defense'){const bonus=30+6*S.turnNo;S.gold[1]+=bonus;log('Волна врага: +'+bonus+' золота','#fecaca');}
  for(const u of S.units){if(u.side===side){u.moved=false;u.acted=false;}}
  log(`— ${SIDES[side].name}: +${inc} золота`,'#6b7280');
  addPopup(S.hq[side].x,S.hq[side].y,'+'+inc+' 💰','#fbbf24');
@@ -756,30 +811,49 @@ async function endTurn(){
  await aiTurn();
  if(S.winner!=null)return;
  S.turn=0;S.turnNo++;
+ if(S.mode==='defense'){
+  if(villagesFallen()){win(1,'Все деревни захвачены врагом!');return;}
+  if(S.turnNo>DEF_TURNS){win(0,'Выстояли '+DEF_TURNS+' ходов — деревня спасена!');return;}
+ }
  await startTurn(0);
  S.busy=false;
  sound('turn');updateHUD();updateInfo();
 }
-async function newGame(diff,map){
+async function newGame(diff,map,mode){
  if(!DIFF[diff])diff=(S&&S.diff)||'normal';
- if(!MAPS[map])map=(S&&S.mapId)||'classic';
+ if(mode!=='classic'&&mode!=='defense'&&mode!=='skirmish')mode=(S&&S.mode)||'classic';
+ if(mode==='defense')map='village';
+ else if(mode==='skirmish')map='arena';
+ else if(!MAPS[map])map=(S&&S.mapId)||'classic';
  UID=0;popups=[];
- S={map:buildMap(map),mapId:map,units:[],builds:[],gold:[120,DIFF[diff].aiGold],turn:0,turnNo:1,diff,
+ S={map:buildMap(map),mapId:map,mode:mode,units:[],builds:[],gold:[120,DIFF[diff].aiGold],turn:0,turnNo:1,diff,
   sel:null,selB:null,spawn:null,build:null,reach:null,winner:null,log:[],busy:false,hq:null,
   stats:{kills:0,built:0,upg:0}};
  const h0=findHq(0),h1=findHq(1);
  S.hq=[{isHQ:true,side:0,hp:HQ_HP,maxHp:HQ_HP,...h0},{isHQ:true,side:1,hp:HQ_HP,maxHp:HQ_HP,...h1}];
- spawnUnit('warrior',0,2,6);
- spawnUnit('archer',0,1,7);
- spawnUnit('warrior',1,9,1);
- spawnUnit('archer',1,10,0);
+ const s0=spawnTiles(0),s1=spawnTiles(1);
+ if(s0[0])spawnUnit('warrior',0,s0[0].x,s0[0].y);
+ if(s0[1])spawnUnit('archer',0,s0[1].x,s0[1].y);
+ if(s1[0])spawnUnit('warrior',1,s1[0].x,s1[0].y);
+ if(s1[1])spawnUnit('archer',1,s1[1].x,s1[1].y);
  if(DIFF[diff].extra){const t=spawnTiles(1)[0];if(t)spawnUnit('warrior',1,t.x,t.y);}
+ if(mode==='skirmish'){S.gold[1]+=60;log('Быстрый бой: враг получает +60 золота','#fecaca');}
  drawTerrain();
  $('over').hidden=true;
  await startTurn(0);
- log('Цель: разрушить штаб противника (200 HP).','#fbbf24');
- log('Найм — клавиши 1–5, постройки — 6–9. Баррикады и стены ломаются ударами.','#93c5fd');
+ if(mode==='defense'){
+  log('🛡 Оборона деревни: выстоять '+DEF_TURNS+' ходов.','#86efac');
+  log('Враг идёт волнами — удержите деревни и штаб!','#fecaca');
+ }else{
+  log('Цель: разрушить штаб противника (200 HP).','#fbbf24');
+  log('Найм — клавиши 1–5, постройки — 6–9. Баррикады и стены ломаются ударами.','#93c5fd');
+ }
  updateHUD();updateInfo();
+}
+function villagesFallen(){
+ let v=0,c=0;
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const t=S.map[y][x];if(t.t==='village'){v++;if(t.owner===1)c++;}}
+ return v>0&&c===v;
 }
 /* ===== МЕНЮ ===== */
 function showMenu(){
@@ -790,7 +864,9 @@ function showMenu(){
   selMap=S.mapId;
   document.querySelectorAll('.mapBtn').forEach(x=>x.classList.toggle('active',x.dataset.m===selMap));
  }
- if(S)r.textContent='Продолжить — ход '+S.turnNo+' ('+(DIFF[S.diff]?DIFF[S.diff].name:'')+' · '+(MAPS[S.mapId]?MAPS[S.mapId].name:'')+')';
+ if(S&&S.mode)selMode=S.mode;
+ applyModeUI();
+ if(S)r.textContent='Продолжить — ход '+S.turnNo+' ('+(DIFF[S.diff]?DIFF[S.diff].name:'')+' · '+(MAPS[S.mapId]?MAPS[S.mapId].name:'')+' · '+(MODE_NAME[S.mode]||'')+')';
 }
 /* ===== ИГРОК ===== */
 function deselect(){S.sel=null;S.reach=null;S.selB=null;}
@@ -986,10 +1062,10 @@ function bestApproach(reach,goal){
 }
 async function aiBuy(){
  let bought=0;
- const limit=(DIFF[S.diff]||DIFF.normal).aiBuy;
+ const limit=(DIFF[S.diff]||DIFF.normal).aiBuy+(S.mode==='defense'?1:0);
  while(bought<limit){
   const my=S.units.filter(u=>u.side===1);
-  if(my.length>=9)break;
+  if(my.length>=(S.mode==='defense'?12:9))break;
   const g=S.gold[1],cnt=t=>my.filter(u=>u.type===t).length;
   let type=null;
   if(cnt('knight')<1&&g>=130)type='knight';
@@ -1097,6 +1173,7 @@ const MAT={
  classic:{deco:'grass',ground:[['#57914a','#4c8141'],['#508a45','#467a3e'],['#5c9751','#508646']]},
  river:{deco:'grass',ground:[['#4d8f57','#3f7a4a'],['#498a5c','#3d754b'],['#52915f','#447f4f']]},
  islands:{deco:'sand',ground:[['#cdb98a','#bda878'],['#c7b283','#b6a071'],['#d2be90','#c2ad7e']]},
+ village:{deco:'grass',ground:[['#5d9a4e','#4f8644'],['#589351','#4b8046'],['#649f55','#548b49']]},
  arena:{deco:'dry',ground:[['#9d8757','#8a744b'],['#978154','#846f47'],['#a38d5d','#8f7a52']]}};
 function texSpeck(c,x,y,n){                    /* мелкая крапинка грунта */
  for(let i=0;i<n;i++){
@@ -1846,11 +1923,12 @@ function updateHUD(){
   tt.textContent='Ход '+S.turnNo;
   tt.style.color=S.turn===0?'#93c5fd':'#fca5a5';
   ts.textContent=S.turn===0?'ваш ход':'ход противника…';
+  if(S.mode==='defense')ts.textContent=(S.turn===0?'🛡 оборона · ':'волна · ')+Math.min(S.turnNo,DEF_TURNS)+'/'+DEF_TURNS;
  }
  $('goldText').textContent=S.gold[0];
  $('goldInc').textContent='+'+income(0)+' за ход';
  const bs=$('brandSub');
- if(bs&&MAPS[S.mapId])bs.textContent=MAPS[S.mapId].icon+' '+MAPS[S.mapId].name+' · '+MAPS[S.mapId].desc;
+ if(bs&&MAPS[S.mapId])bs.textContent=(S.mode==='defense'?'🛡 Оборона деревни: ход '+Math.min(S.turnNo,DEF_TURNS)+'/'+DEF_TURNS:MAPS[S.mapId].icon+' '+MAPS[S.mapId].name+' · '+MAPS[S.mapId].desc);
  const h0=S.hq[0],h1=S.hq[1];
  const p0=Math.max(0,h0.hp/h0.maxHp*100),p1=Math.max(0,h1.hp/h1.maxHp*100);
  $('baseText').textContent=Math.max(0,h0.hp)+'/'+h0.maxHp;
@@ -2138,7 +2216,7 @@ $('endBtn').addEventListener('click',endTurn);
 $('mEnd').addEventListener('click',endTurn);
 $('mCancel').addEventListener('click',cancelMode);
 $('cancelBtn').addEventListener('click',cancelMode);
-$('resetBtn').addEventListener('click',()=>{if(S)newGame(S.diff,S.mapId);});
+$('resetBtn').addEventListener('click',()=>{if(S)newGame(S.diff,S.mapId,S.mode);});
 $('menuBtn').addEventListener('click',showMenu);
 $('sndBtn').addEventListener('click',()=>{
  muted=!muted;
@@ -2146,7 +2224,12 @@ $('sndBtn').addEventListener('click',()=>{
  const b=$('sndBtn');b.textContent=muted?'🔇':'🔊';b.classList.toggle('off',muted);
  if(!muted)sound('coin');
 });
-$('againBtn').addEventListener('click',()=>newGame(S&&S.diff,S&&S.mapId));
+$('againBtn').addEventListener('click',()=>newGame(S&&S.diff,S&&S.mapId,S&&S.mode));
+document.querySelectorAll('.modeBtn').forEach(b=>b.addEventListener('click',()=>{
+ selMode=b.dataset.mode;
+ applyModeUI();
+ sound('select');
+}));
 document.querySelectorAll('.mapBtn').forEach(b=>b.addEventListener('click',()=>{
  selMap=b.dataset.m;
  document.querySelectorAll('.mapBtn').forEach(x=>x.classList.toggle('active',x===b));
@@ -2154,7 +2237,7 @@ document.querySelectorAll('.mapBtn').forEach(b=>b.addEventListener('click',()=>{
 }));
 document.querySelectorAll('.dBtn').forEach(b=>b.addEventListener('click',()=>{
  $('menu').hidden=true;
- newGame(b.dataset.d,selMap);
+ newGame(b.dataset.d,selMode==='classic'?selMap:null,selMode);
 }));
 $('mResume').addEventListener('click',()=>{$('menu').hidden=true;});
 
