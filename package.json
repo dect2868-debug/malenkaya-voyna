@@ -1,0 +1,25 @@
+{
+  "name": "malenkaya-voyna",
+  "version": "2.0.0",
+  "description": "Маленькая война — пошаговая стратегия в стиле Tower Defense: 3D-движок на Three.js, 6 карт, 3 режима, 6 юнитов и 6 построек",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test",
+    "check": "node --check src/main.js && node --check src/core/rules.js && node --check src/engines/engine3d.js",
+    "maps": "node tests/check-maps.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "keywords": [
+    "game",
+    "strategy",
+    "tower-defense",
+    "threejs",
+    "webgl",
+    "canvas"
+  ]
+}

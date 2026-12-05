@@ -1,0 +1,341 @@
+﻿/* Интерфейс: HUD, карточки, магазин, меню, горячие клавиши. */
+import {BUILDS,COLS,DIFF,MAPS,MODE_INFO,MODE_NAME,ROWS,TYPES,TNAME,SIDES,DEF,MAXLVL,DEF_TURNS} from './data.js';
+import {S,buildBtns,muted,setHover,setMuted,shopBtns,hover,addPopup} from './state.js';
+import {$,cheb,inB,key,nm} from './util.js';
+import {spawnTiles,tile,unitAt,buildAt,canBuildAt} from './map.js';
+import {sound} from './audio.js';
+import {buy,buildMode,cancelMode,endTurn,newGame,playerUpgrade,select,handleClick,upgCost,canPlayerUpgrade,countVillages,log,actionTargets,dmgRange,income,upgMult} from './rules.js';
+export let selMap='classic',selMode='classic';
+export function applyModeUI(){
+ document.querySelectorAll('.modeBtn').forEach(x=>x.classList.toggle('active',x.dataset.mode===selMode));
+ const fixed=selMode!=='classic';
+ $('mMapLbl').hidden=fixed;$('mMap').hidden=fixed;
+ const info=$('mModeInfo');
+ if(info){info.hidden=!fixed;if(fixed)info.innerHTML=MODE_INFO[selMode]||'';}
+ const g=$('mGoalTxt');
+ if(g)g.textContent=selMode==='defense'?'выстоять '+DEF_TURNS+' ходов и удержать деревни'
+  :selMode==='skirmish'?'разрушить штаб врага на арене':'разрушить штаб противника (200 HP)';
+}
+/* ===== МЕНЮ ===== */
+export function showMenu(){
+ $('menu').hidden=false;
+ const r=$('mResume');
+ r.hidden=!S;
+ if(S&&MAPS[S.mapId]){
+  selMap=S.mapId;
+  document.querySelectorAll('.mapBtn').forEach(x=>x.classList.toggle('active',x.dataset.m===selMap));
+ }
+ if(S&&S.mode)selMode=S.mode;
+ applyModeUI();
+ if(S)r.textContent='Продолжить — ход '+S.turnNo+' ('+(DIFF[S.diff]?DIFF[S.diff].name:'')+' · '+(MAPS[S.mapId]?MAPS[S.mapId].name:'')+' · '+(MODE_NAME[S.mode]||'')+')';
+}
+/* ===== HUD ===== */
+export function renderLog(){
+ const el=$('log');
+ el.innerHTML=S.log.slice(-14).map(e=>'<div style="color:'+e.c+'"><i style="background:'+e.c+'"></i>'+e.t+'</div>').join('');
+ el.scrollTop=el.scrollHeight;
+}
+export function updateHUD(){
+ if(!S)return;
+ const tt=$('turnText'),ts=$('turnSub');
+ if(S.winner!=null){
+  tt.textContent=S.winner===0?'🏆 ПОБЕДА!':'💀 Поражение...';
+  tt.style.color=S.winner===0?'#86efac':'#fca5a5';
+  ts.textContent=S.winner===0?'победа':'поражение';
+ }else{
+  tt.textContent='Ход '+S.turnNo;
+  tt.style.color=S.turn===0?'#93c5fd':'#fca5a5';
+  ts.textContent=S.turn===0?'ваш ход':'ход противника…';
+  if(S.mode==='defense')ts.textContent=(S.turn===0?'🛡 оборона · ':'волна · ')+Math.min(S.turnNo,DEF_TURNS)+'/'+DEF_TURNS;
+ }
+ $('goldText').textContent=S.gold[0];
+ $('goldInc').textContent='+'+income(0)+' за ход';
+ const bs=$('brandSub');
+ if(bs&&MAPS[S.mapId])bs.textContent=(S.mode==='defense'?'🛡 Оборона деревни: ход '+Math.min(S.turnNo,DEF_TURNS)+'/'+DEF_TURNS:MAPS[S.mapId].icon+' '+MAPS[S.mapId].name+' · '+MAPS[S.mapId].desc);
+ const h0=S.hq[0],h1=S.hq[1];
+ const p0=Math.max(0,h0.hp/h0.maxHp*100),p1=Math.max(0,h1.hp/h1.maxHp*100);
+ $('baseText').textContent=Math.max(0,h0.hp)+'/'+h0.maxHp;
+ $('baseBar').style.width=p0+'%';
+ $('baseBar').style.background=p0>60?'#22c55e':p0>30?'#eab308':'#ef4444';
+ $('foeText').textContent=Math.max(0,h1.hp)+'/'+h1.maxHp;
+ $('foeBar').style.width=p1+'%';
+ $('foeBar').style.background=p1>60?'#ef4444':p1>30?'#f97316':'#fbbf24';
+ for(const type in shopBtns){
+  const btn=shopBtns[type],cost=TYPES[type].cost;
+  btn.classList.toggle('active',S.spawn===type);
+  btn.disabled=S.busy||S.turn!==0||S.winner!=null||(S.gold[0]<cost&&S.spawn!==type);
+  btn.querySelector('.cost').classList.toggle('lack',S.gold[0]<cost);
+ }
+ for(const type in buildBtns){
+  const btn=buildBtns[type],cost=BUILDS[type].cost;
+  btn.classList.toggle('active',S.build===type);
+  btn.disabled=S.busy||S.turn!==0||S.winner!=null||(S.gold[0]<cost&&S.build!==type);
+  btn.querySelector('.cost').classList.toggle('lack',S.gold[0]<cost);
+ }
+ $('endBtn').disabled=S.busy||S.turn!==0||S.winner!=null;
+ $('endBtn').textContent=S.turn===0?'Завершить ход ➜':'Ход противника…';
+ const me=$('mEnd');
+ if(me){me.disabled=$('endBtn').disabled;me.textContent=$('endBtn').textContent;}
+ renderLog();
+ updateInfo();
+}
+export function card(u,isSel){
+ const d=TYPES[u.type],mine=u.side===0;
+ let status;
+ if(isSel)status=u.acted?'Юнит уже сходил в этом ходу.':'Клик — движение, клик по врагу — атака. Ещё клик по юниту — пропустить. ПКМ или Esc — отмена.';
+ else status=u.acted?'Уже сходил в этом ходу.':d.desc;
+ const stars='★'.repeat(u.lvl)+'☆'.repeat(MAXLVL-u.lvl);
+ const r=Math.max(0,u.hp/u.maxHp);
+ const bar=r>.6?'#22c55e':r>.3?'#eab308':'#ef4444';
+ let up='';
+ if(mine){
+  if(u.lvl>=MAXLVL)up='<div class="upgRow"><button class="upgBtn" disabled>⭐ Улучшен до максимума</button></div>';
+  else{
+   const c=upgCost(u),ok=canPlayerUpgrade(u);
+   const na=Math.round(d.atk*upgMult(u.lvl+1))-u.atk;
+   const nh=Math.round(d.hp*upgMult(u.lvl+1))-u.maxHp;
+   up='<div class="upgRow"><button class="upgBtn" id="upgBtn" data-uid="'+u.id+'"'+(ok?'':' disabled')+
+    ' title="Атака +'+na+' · HP +'+nh+'">⬆ Улучшить до ур. '+(u.lvl+1)+' — <b>'+c+'</b> 💰</button></div>'+
+    '<div class="upgHint">+35% атаки и HP за уровень (макс. ур. '+MAXLVL+'), как прокачка башен в Tower Defense</div>';
+  }
+ }
+ const def=Math.round(DEF[tile(u.x,u.y).t]*100);
+ return '<div class="ucard '+(mine?'mine':'foe')+'">'+
+  '<div class="uhead"><span class="uic">'+d.icon+'</span>'+
+   '<div class="ut"><b>'+nm(u)+'</b><span class="usub">'+SIDES[u.side].name+' · <i class="stars">'+stars+'</i> Ур. '+u.lvl+'/'+MAXLVL+'</span></div>'+
+   '<span class="utag">'+(mine?'ВАШ':'ВРАГ')+'</span></div>'+
+  '<div class="hp"><i style="width:'+(r*100)+'%;background:'+bar+'"></i><span>'+Math.max(0,Math.round(u.hp))+' / '+u.maxHp+' HP</span></div>'+
+  '<div class="stats">'+
+   '<div><label>Атака</label><b>'+u.atk+'</b></div>'+
+   '<div><label>Дальн.</label><b>'+d.range+'</b></div>'+
+   '<div><label>Шаг</label><b>'+d.move+'</b></div>'+
+   '<div><label>'+(d.heal?'Лечит':'Оборона')+'</label><b>'+(d.heal?u.heal:def+'%')+'</b></div>'+
+  '</div>'+up+
+  '<div class="ustatus">'+status+'</div></div>';
+}
+/* ===== ПОСТРОЙКИ: карточка и улучшение ===== */
+export function bupgCost(b){return Math.round(BUILDS[b.bType].cost*.7*b.lvl);}
+export function bEffect(b){
+ if(b.bType==='farm')return'+'+(3*b.lvl)+' золота/ход';
+ if(b.bType==='tower')return'урон '+(12+6*b.lvl);
+ if(b.bType==='market')return'+'+((2+countVillages(b.side))*b.lvl)+' золота/ход';
+ return'непроходима';
+}
+export function bHint(b){
+ if(b.bType==='farm')return'Доход +3 золота за уровень (макс. ур. '+MAXLVL+')';
+ if(b.bType==='tower')return'Урон +6 за уровень, +35% HP (макс. ур. '+MAXLVL+')';
+ if(b.bType==='market')return'Доход +(2 + ваши деревни) за уровень (сейчас +'+((2+countVillages(b.side))*b.lvl)+'/ход)';
+ return'+35% HP за уровень (макс. ур. '+MAXLVL+')';
+}
+export function canPlayerUpgradeB(b){
+ return !!b&&b.side===0&&S&&S.turn===0&&!S.busy&&S.winner==null&&b.lvl<MAXLVL&&S.gold[0]>=bupgCost(b);
+}
+export function playerUpgradeB(b){
+ if(!canPlayerUpgradeB(b)){
+  if(S&&b&&b.side===0&&S.turn===0&&!S.busy&&b.lvl<MAXLVL&&S.gold[0]<bupgCost(b)){
+   sound('error');const g=$('goldText');g.classList.add('flash');setTimeout(()=>g.classList.remove('flash'),400);
+  }
+  return;
+ }
+ const c=bupgCost(b),old=b.maxHp;
+ S.gold[0]-=c;b.lvl++;
+ b.maxHp=Math.round(BUILDS[b.bType].hp*upgMult(b.lvl));
+ b.hp=Math.min(b.maxHp,b.hp+(b.maxHp-old));
+ sound('upg');
+ if(S.stats)S.stats.upg++;
+ addPopup(b.x,b.y,'★ Ур. '+b.lvl,'#fbbf24');
+ log(`${BUILDS[b.bType].name} улучшена до ур. ${b.lvl} (−${c} 💰)`,'#fde68a');
+ updateHUD();
+}
+export function bcard(b,isSel){
+ const d=BUILDS[b.bType],mine=b.side===0;
+ const stars='★'.repeat(b.lvl)+'☆'.repeat(MAXLVL-b.lvl);
+ const r=Math.max(0,b.hp/b.maxHp);
+ const bar=r>.6?'#22c55e':r>.3?'#eab308':'#ef4444';
+ let up='';
+ if(mine){
+  if(b.lvl>=MAXLVL)up='<div class="upgRow"><button class="upgBtn" disabled>⭐ Улучшена до максимума</button></div>';
+  else{
+   const c=bupgCost(b),ok=canPlayerUpgradeB(b);
+   up='<div class="upgRow"><button class="upgBtn" id="upgBBtn" data-bid="'+b.id+'"'+(ok?'':' disabled')+
+    ' title="'+bHint(b)+'">⬆ Улучшить до ур. '+(b.lvl+1)+' — <b>'+c+'</b> 💰</button></div>'+
+    '<div class="upgHint">'+bHint(b)+'</div>';
+  }
+ }
+ const status=isSel?'Стройте на равнине в зоне вашего штаба (5 клеток). ПКМ или Esc — отмена.':d.desc;
+ return '<div class="ucard '+(mine?'mine':'foe')+'">'+
+  '<div class="uhead"><span class="uic">'+d.icon+'</span>'+
+   '<div class="ut"><b>'+d.name+'</b><span class="usub">'+SIDES[b.side].name+' · <i class="stars">'+stars+'</i> Ур. '+b.lvl+'/'+MAXLVL+'</span></div>'+
+   '<span class="utag">'+(mine?'ВАША':'ВРАГ')+'</span></div>'+
+  '<div class="hp"><i style="width:'+(r*100)+'%;background:'+bar+'"></i><span>'+Math.max(0,Math.round(b.hp))+' / '+b.maxHp+' HP</span></div>'+
+  '<div class="stats">'+
+   '<div><label>Уровень</label><b>'+b.lvl+'/'+MAXLVL+'</b></div>'+
+   '<div><label>Эффект</label><b style="font-size:12px">'+bEffect(b)+'</b></div>'+
+   '<div><label>Оборона</label><b>'+Math.round(DEF.building*100)+'%</b></div>'+
+   '<div><label>Улучш.</label><b>'+bupgCost(b)+'</b></div>'+
+  '</div>'+up+
+  '<div class="ustatus">'+status+'</div></div>';
+}
+export function updateInfo(){
+ if(!S)return;
+ if(hover&&!inB(hover.x,hover.y))setHover(null);
+ const el=$('info'),lbl=$('infoLbl');
+ const sel=S.sel,selB=S.selB,h=hover;
+ const hu=h?unitAt(h.x,h.y):null;
+ const hb=h?buildAt(h.x,h.y):null;
+ const ht=h?tile(h.x,h.y):null;
+ let html='',head='Подсказки';
+ if(sel&&!sel.dead){
+  head='Выбранный юнит';
+  html+=card(sel,true);
+  if(h&&ht&&!sel.acted&&!(h.x===sel.x&&h.y===sel.y)){
+   const tgt=actionTargets(sel,sel.x,sel.y).find(t=>t.x===h.x&&t.y===h.y);
+   if(tgt&&tgt.side!==sel.side){
+    const r=dmgRange(sel,tgt);
+    const dist=cheb(sel.x,sel.y,tgt.x,tgt.y);
+    let s='По '+nm(tgt)+': ~'+r[0]+'–'+r[1]+' урона';
+    if(tgt.isHQ)s+=', ответа не будет';
+    else if(tgt.isBarr||tgt.bType)s+=', ответа не будет';
+    else if(TYPES[tgt.type]&&TYPES[tgt.type].range>=dist){const cr=dmgRange(tgt,sel);s+=', в ответ ~'+cr[0]+'–'+cr[1];}
+    else s+=', в ответа не будет';
+    html+='<div class="pred">'+s+'</div>';
+   }else if(tgt&&sel.type==='healer'){
+    html+='<div class="pred heal">Лечение: +'+Math.min(sel.heal,tgt.maxHp-tgt.hp)+'</div>';
+   }
+  }
+ }else if(selB&&!selB.dead){
+  head='Постройка';
+  html+=bcard(selB,true);
+ }else if(hu){
+  head='Юнит на клетке';
+  html+=card(hu,false);
+ }else if(hb){
+  head='Постройка';
+  html+=bcard(hb,false);
+ }else if(ht){
+  head='Клетка';
+  const ico={plain:'🌾',forest:'🌲',mountain:'⛰️',water:'🌊',village:'🏘️',hq:'🏰',barricade:'🚧'};
+  const name=TNAME[ht.t].replace(/\s*\(.*\)/,'');
+  let desc='';
+  if(ht.t==='village')desc='Даёт +2 золота владельцу ('+(ht.owner==null?'никто':SIDES[ht.owner].name)+'). Захват: просто встаньте на клетку.';
+  else if(ht.t==='hq')desc='HP: '+Math.max(0,ht.hp)+'/'+ht.maxHp+'. Разрушьте его ради победы! Даёт +5 золота.';
+  else if(ht.t==='barricade')desc='HP: '+Math.max(0,ht.hp)+'/'+ht.maxHp+'. Преграда: через неё нельзя пройти, но её можно разрушить атакой.';
+  else if(ht.t==='mountain')desc='Сюда нельзя войти — непроходимая преграда.';
+  else if(ht.t==='water')desc='Непроходимая вода. Переходите по мостам — светлым клеткам над рекой — или ищите обход.';
+  else if(ht.t==='forest')desc='Оборона юнита здесь +30%, но вход стоит 2 очка движения.';
+  else desc='Открытая местность: защита не даётся, движение стоит 1 очко.';
+  html='<div class="tcard"><div class="uhead"><span class="uic">'+ico[ht.t]+'</span>'+
+   '<div class="ut"><b>'+name+'</b><span class="usub">'+TNAME[ht.t]+'</span></div></div>'+
+   '<div class="ustatus">'+desc+'</div></div>';
+ }else{
+  head='Подсказки';
+  html='<div class="tips">'+
+   '<div class="tipRow"><b>1–5</b><span>нанять юнита из панели снизу</span></div>'+
+   '<div class="tipRow"><b>6–9</b><span>построить ферму, стену, башню или рынок</span></div>'+
+   '<div class="tipRow"><b>Клик</b><span>выбор, движение, атака</span></div>'+
+   '<div class="tipRow"><b>ПКМ / Esc</b><span>отмена действия</span></div>'+
+   '<div class="tipRow"><b>Улучшить</b><span>выделите юнита или постройку — ур. 3</span></div>'+
+   '<div class="tipRow"><b>Цель</b><span>разрушить штаб противника</span></div>'+
+   '</div>';
+ }
+ lbl.textContent=head;
+ el.innerHTML=html;
+ syncCancelBtn();
+}
+export function syncCancelBtn(){
+ const b=$('cancelBtn'),mc=$('mCancel');
+ if(!b)return;
+ const on=!!(S&&!S.busy&&S.turn===0&&S.winner==null&&(S.spawn||S.build||S.sel||S.selB));
+ b.hidden=!on;
+ if(mc){mc.disabled=!on;}
+}
+/* ===== UI ===== */
+export function buildShop(){
+ const wrap=$('shop');
+ const keys=['1','2','3','4','5'];
+ let i=0;
+ for(const type in TYPES){
+  const d=TYPES[type];
+  const b=document.createElement('button');
+  b.type='button';b.className='sCard tt-'+type;
+  b.innerHTML='<span class="sIc">'+d.icon+'</span>'+
+   '<span class="sBody"><span class="sTop"><i class="sKey">'+keys[i++]+'</i><span class="sNm">'+d.name+'</span></span>'+
+   '<span class="sSt">⚔'+d.atk+' · ❤'+d.hp+' · ⇄'+d.move+(d.range>1?' · 🎯'+d.range:'')+(d.heal?' · 💚'+d.heal:'')+(d.splash?' · 💥площадь':'')+'</span></span>'+
+   '<span class="cost sCost">'+d.cost+' 💰</span>';
+  b.title=d.desc+'  (Атака '+d.atk+', HP '+d.hp+', Шаг '+d.move+', дальность '+d.range+(d.heal?', лечение '+d.heal:'')+(d.splash?', урон по площади':'')+')';
+  b.addEventListener('click',()=>buy(type));
+  wrap.appendChild(b);shopBtns[type]=b;
+ }
+}
+export function buildBShop(){
+ const wrap=$('bShop');
+ const keys=['6','7','8','9'];
+ let i=0;
+ for(const type in BUILDS){
+  const d=BUILDS[type];
+  const b=document.createElement('button');
+  b.type='button';b.className='sCard tt-'+type;
+  b.innerHTML='<span class="sIc">'+d.icon+'</span>'+
+   '<span class="sBody"><span class="sTop"><i class="sKey">'+keys[i++]+'</i><span class="sNm">'+d.name+'</span></span>'+
+   '<span class="sSt">'+(type==='farm'?'+3 💰/ур.':type==='tower'?'12+6 ур./ход':type==='market'?'+(2+деревни) 💰/ур.':'❤'+d.hp+' · непрох.')+'</span></span>'+
+   '<span class="cost sCost">'+d.cost+' 💰</span>';
+  b.title=d.desc;
+  b.addEventListener('click',()=>buildMode(type));
+  wrap.appendChild(b);buildBtns[type]=b;
+ }
+}
+export function bindHotkeys(){
+ document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){cancelMode();return;}
+ if(!S||S.busy||S.turn!==0||S.winner!=null||!$('menu').hidden)return;
+ const BUILD_KEYS={f:'farm',w:'wall',t:'tower',m:'market',s:'sawmill',a:'arsenal'};
+ if(e.key>='1'&&e.key<=String(Object.keys(TYPES).length)){
+  const t=Object.keys(TYPES)[+e.key-1];
+  if(t){buy(t);e.preventDefault();}
+ }else if(BUILD_KEYS[e.key.toLowerCase()]){
+  buildMode(BUILD_KEYS[e.key.toLowerCase()]);e.preventDefault();
+ }else if(e.key==='e'||e.key==='E'){
+  endTurn();e.preventDefault();
+ }
+});
+}
+$('info').addEventListener('click',e=>{
+ const b=e.target.closest?e.target.closest('#upgBtn'):null;
+ if(b&&!b.disabled&&S){
+  const u=S.units.find(x=>x.id===+b.dataset.uid);
+  if(u){playerUpgrade(u);return;}
+ }
+ const bb=e.target.closest?e.target.closest('#upgBBtn'):null;
+ if(bb&&!bb.disabled&&S){
+  const bld=S.builds.find(x=>x.id===+bb.dataset.bid);
+  if(bld)playerUpgradeB(bld);
+ }
+});
+$('endBtn').addEventListener('click',endTurn);
+$('mEnd').addEventListener('click',endTurn);
+$('mCancel').addEventListener('click',cancelMode);
+$('cancelBtn').addEventListener('click',cancelMode);
+$('resetBtn').addEventListener('click',()=>{if(S)newGame(S.diff,S.mapId,S.mode);});
+$('menuBtn').addEventListener('click',showMenu);
+$('sndBtn').addEventListener('click',()=>{
+ setMuted(!muted);
+ try{localStorage.setItem('mw_muted',muted?'1':'0');}catch(e){}
+ const b=$('sndBtn');b.textContent=muted?'🔇':'🔊';b.classList.toggle('off',muted);
+ if(!muted)sound('coin');
+});
+$('againBtn').addEventListener('click',()=>newGame(S&&S.diff,S&&S.mapId,S&&S.mode));
+document.querySelectorAll('.modeBtn').forEach(b=>b.addEventListener('click',()=>{
+ selMode=b.dataset.mode;
+ applyModeUI();
+ sound('select');
+}));
+document.querySelectorAll('.mapBtn').forEach(b=>b.addEventListener('click',()=>{
+ selMap=b.dataset.m;
+ document.querySelectorAll('.mapBtn').forEach(x=>x.classList.toggle('active',x===b));
+ sound('select');
+}));
+document.querySelectorAll('.dBtn').forEach(b=>b.addEventListener('click',()=>{
+ $('menu').hidden=true;
+ newGame(b.dataset.d,selMode==='classic'?selMap:null,selMode);
+}));
+$('mResume').addEventListener('click',()=>{$('menu').hidden=true;});

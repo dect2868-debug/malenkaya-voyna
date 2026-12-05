@@ -1,10 +1,17 @@
-/* ============================================================
-   3D-ДВИЖОК «Маленькая война» — Three.js
-   Логика игры живёт в strategy.html, здесь только рендер:
-   настоящая перспектива, свет, тени, объёмные модели и выбор
-   клеток лучом мыши.
+﻿/* ============================================================
+   3D-ДВИЖОК «Маленькая война» — Three.js (WebGL)
+   Перспективная камера, свет и тени, объёмные модели,
+   выбор клетки лучом (raycast).
    ============================================================ */
-import * as THREE from './three.module.min.js';
+import * as THREE from '../../vendor/three.module.min.js';
+import {SIDES,BUILDS,TYPES,MAPS} from '../core/data.js';
+import {S,hover,popups,prunePopups,setHover} from '../core/state.js';
+import {hash,inB,$,shadeC} from '../core/util.js';
+import {texTile} from '../core/textures.js';
+import {spawnTiles,canBuildAt,tile} from '../core/map.js';
+import {handleClick,actionTargets,cancelMode} from '../core/rules.js';
+import {updateInfo} from '../core/ui.js';
+const OVX=document.getElementById('cv').getContext('2d');   /* слой HUD поверх сцены */
 
 const COLSW = 12, ROWSW = 8;
 const BCX = (COLSW - 1) / 2, BCZ = (ROWSW - 1) / 2;
@@ -21,11 +28,11 @@ let camAz = 0, camElev = 0.62, camDist = 13.4;
 const camTarget = new THREE.Vector3(0, 0, -0.7);
 let lastT = performance.now(), bldSig = '', dragCam = false, lastPX = 0;
 
-function M(color, o) { return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.78, metalness: 0.04 }, o || {})); }
-function mesh(g, m, x, y, z) { const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = true; return o; }
+export function M(color, o) { return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.78, metalness: 0.04 }, o || {})); }
+export function mesh(g, m, x, y, z) { const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = true; return o; }
 
 /* ---------- сцена ---------- */
-function boot() {
+export function boot() {
   document.body.classList.add('eng3d');
   const st = document.createElement('style');
   st.textContent = `body.eng3d #boardWrap{aspect-ratio:3/2}
@@ -113,8 +120,6 @@ body.eng3d #cv{position:absolute;inset:0;width:100%!important;height:100%!import
 
   bindInput();
   rebuildWorld();
-  window.draw = frame;                 /* перехватываем 2D-цикл */
-  window.drawTerrain = rebuildWorld;
   addEngineButton(true);
   window.MW3D = {                       /* маленький API для тестов/отладки */
     proj: (wx, wy, wz) => project(wx, wy, wz),
@@ -128,14 +133,29 @@ body.eng3d #cv{position:absolute;inset:0;width:100%!important;height:100%!import
   };
   requestAnimationFrame(frame);
 }
+export function start(){
+ if(R) return;
+ try{ boot(); }
+ catch(e){
+  console.warn('3D-движок не запустился:',e);
+  document.body.classList.remove('eng3d');
+  const c=document.getElementById('cv3'); if(c) c.remove();
+  R=null;
+ }
+}
+export function rebuild(){ if(R) rebuildWorld(); }
+export function available(){
+ const probe=document.createElement('canvas');
+ return !!(probe.getContext('webgl2')||probe.getContext('webgl'));
+}
 
-function updateCam() {
+export function updateCam() {
   const r = camDist, az = camAz, el = camElev;
   CAM.position.set(Math.sin(az) * r * Math.cos(el), r * Math.sin(el), Math.cos(az) * r * Math.cos(el) + camTarget.z);
   CAM.lookAt(camTarget);
 }
 
-function resize3D() {
+export function resize3D() {
   if (!R || !cv3) return;
   const wrap = document.getElementById('boardWrap');
   const w = Math.max(320, wrap.clientWidth), h = Math.max(200, wrap.clientHeight);
@@ -145,7 +165,7 @@ function resize3D() {
 }
 
 /* ---------- текстура земли (переиспользуем материалы игры) ---------- */
-function buildGroundTexture() {
+export function buildGroundTexture() {
   const c = document.createElement('canvas');
   c.width = 768 * 2; c.height = 512 * 2;
   const g = c.getContext('2d');
@@ -164,7 +184,7 @@ function buildGroundTexture() {
 }
 
 /* ---------- объекты поля ---------- */
-function makeTrees(x, y) {
+export function makeTrees(x, y) {
   const g = new THREE.Group();
   const spots = [[0.22, 0.18, 1], [-0.24, -0.1, 0.82], [0.02, -0.3, 0.92]];
   spots.forEach((s, i) => {
@@ -178,7 +198,7 @@ function makeTrees(x, y) {
   });
   return g;
 }
-function makeMountain(x, y) {
+export function makeMountain(x, y) {
   const g = new THREE.Group();
   const h = hash(x, y);
   const rock = mesh(new THREE.ConeGeometry(0.44, 0.78, 6), M(0x8b95a1, { flatShading: true, roughness: 0.95 }), 0, 0.39, 0);
@@ -188,7 +208,7 @@ function makeMountain(x, y) {
   g.add(rock, cap, r2);
   return g;
 }
-function makeVillage(x, y, t) {
+export function makeVillage(x, y, t) {
   const g = new THREE.Group();
   const h = hash(x, y);
   const wall = mesh(new THREE.BoxGeometry(0.44, 0.28, 0.36), M(0xf2e7c6), -0.06, 0.14, 0);
@@ -203,7 +223,7 @@ function makeVillage(x, y, t) {
   g.rotation.y = h * 0.6;
   return g;
 }
-function makeHQ(x, y, t) {
+export function makeHQ(x, y, t) {
   const g = new THREE.Group();
   const base = mesh(new THREE.BoxGeometry(0.56, 0.26, 0.46), M(0xa8b3c0), 0, 0.13, 0);
   const keep = mesh(new THREE.BoxGeometry(0.3, 0.3, 0.26), M(0xc0cad6), 0, 0.4, 0);
@@ -219,7 +239,7 @@ function makeHQ(x, y, t) {
   g.add(base, keep, roof, t1, t2, t3, t4, gate, pole, flag);
   return g;
 }
-function makeBarricade(x, y) {
+export function makeBarricade(x, y) {
   const g = new THREE.Group();
   const h = hash(x, y);
   for (let i = 0; i < 3; i++) {
@@ -227,6 +247,20 @@ function makeBarricade(x, y) {
     b.rotation.y = (h - 0.5) * 0.3;
     g.add(b);
   }
+  return g;
+}
+export function makeWreck(x, y) {
+  /* разбитое орудие: ствол и колесо — только для карты «Артелерия» */
+  const g = new THREE.Group();
+  const h = hash(x, y);
+  const barrel = mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.5, 10), M(0x4b5563, { metalness: 0.45, roughness: 0.6 }), 0, 0.12, 0);
+  barrel.rotation.z = 0.9 + h * 0.5;
+  barrel.rotation.y = h * 3;
+  const wheel = mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 14), M(0x3b2b17), 0.18, 0.13, 0.05);
+  wheel.rotation.set(0.4, h * 2, 0.2);
+  const plate = mesh(new THREE.BoxGeometry(0.2, 0.05, 0.14), M(0x5f6874, { metalness: 0.4 }), -0.16, 0.04, -0.1);
+  plate.rotation.y = h * 2;
+  g.add(barrel, wheel, plate);
   return g;
 }
 function makeBuild(b) {
@@ -247,6 +281,29 @@ function makeBuild(b) {
     const r = mesh(new THREE.ConeGeometry(0.26, 0.24, 12), M(0x4b5563), 0, 0.66, 0);
     const s = mesh(new THREE.BoxGeometry(0.04, 0.12, 0.04), M(0x111827), 0, 0.3, 0.19);
     g.add(c, r, s);
+  } else if (b.bType === 'sawmill') {
+    /* лесопилка: сарай, пила, брёвна */
+    g.add(mesh(new THREE.BoxGeometry(0.5, 0.26, 0.4), M(0x9a6a38), 0, 0.13, 0));
+    const roof = mesh(new THREE.ConeGeometry(0.36, 0.16, 4), M(0x6b4423), 0, 0.34, 0);
+    roof.rotation.y = Math.PI / 4;
+    const saw = mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.03, 12), M(0xc0cad6, { metalness: 0.5, roughness: 0.3 }), 0.26, 0.2, 0.1);
+    saw.rotation.z = Math.PI / 2;
+    g.add(roof, saw);
+    for (let i = 0; i < 3; i++) {
+      const log = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 7), M(0x7c4a1e), -0.22, 0.06 + i * 0.1, 0.18);
+      log.rotation.z = Math.PI / 2;
+      g.add(log);
+    }
+  } else if (b.bType === 'arsenal') {
+    /* арсенал: стальной ангар, ящики с оружием, пушка */
+    g.add(mesh(new THREE.BoxGeometry(0.56, 0.3, 0.46), M(0x8b95a1, { metalness: 0.35 }), 0, 0.15, 0));
+    const roof = mesh(new THREE.BoxGeometry(0.6, 0.04, 0.5), M(0x5f6874), 0, 0.32, 0);
+    const crate = mesh(new THREE.BoxGeometry(0.16, 0.12, 0.14), M(0x7c4a1e), 0.24, 0.06, 0.2);
+    const barrel = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8), M(0x4b5563), -0.22, 0.08, 0.2);
+    const barrel2 = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8), M(0x4b5563), -0.1, 0.08, 0.2);
+    const cannon = mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.34, 8), M(0x39414d, { metalness: 0.5 }), 0, 0.22, -0.3);
+    cannon.rotation.x = Math.PI / 2.6;
+    g.add(roof, crate, barrel, barrel2, cannon);
   } else {
     g.add(mesh(new THREE.BoxGeometry(0.5, 0.26, 0.42), M(0xd9c9a0), 0, 0.13, 0));
     const a = mesh(new THREE.ConeGeometry(0.34, 0.16, 4), M(0xb5472f), 0, 0.33, 0);
@@ -258,7 +315,7 @@ function makeBuild(b) {
 }
 
 /* ---------- модели юнитов ---------- */
-function makeUnit(u) {
+export function makeUnit(u) {
   const g = new THREE.Group();
   const col = SIDES[u.side].color, lite = SIDES[u.side].light;
   const body = mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.3, 14), M(col, { roughness: 0.6 }), 0, 0.22, 0);
@@ -294,6 +351,18 @@ function makeUnit(u) {
     const staff = mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.46, 6), M(0x8a5a2b), 0.21, 0.28, 0);
     const orb = mesh(new THREE.SphereGeometry(0.06, 10, 8), M(0x4ade80, { emissive: 0x14532d, emissiveIntensity: 0.9 }), 0.21, 0.53, 0);
     g.add(robe, hood, cross, staff, orb);
+  } else if (u.type === 'ballista') {
+    /* баллиста: станок, лук и вагон */
+    const base = mesh(new THREE.BoxGeometry(0.34, 0.12, 0.34), M(0x7c4a1e), 0, 0.07, 0);
+    const post = mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.22, 8), M(0x8a5a2b), 0, 0.2, 0);
+    const armL = mesh(new THREE.BoxGeometry(0.03, 0.03, 0.42), M(0x9a6a38), -0.1, 0.31, 0);
+    const armR = mesh(new THREE.BoxGeometry(0.03, 0.03, 0.42), M(0x9a6a38), 0.1, 0.31, 0);
+    armL.rotation.y = -0.28; armR.rotation.y = 0.28;
+    const bolt = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.46, 6), M(0xd7dee8, { metalness: 0.5, roughness: 0.3 }), 0, 0.33, 0.02);
+    bolt.rotation.x = Math.PI / 2;
+    const wheel = mesh(new THREE.TorusGeometry(0.1, 0.03, 6, 14), M(0x3b2b17), 0.2, 0.1, 0.14);
+    wheel.rotation.y = Math.PI / 2;
+    g.add(base, post, armL, armR, bolt, wheel);
   } else {
     const robe = mesh(new THREE.ConeGeometry(0.2, 0.4, 12), M(col), 0, 0.2, 0);
     const hat = mesh(new THREE.ConeGeometry(0.17, 0.3, 12), M(col), 0.02, 0.63, 0);
@@ -311,7 +380,7 @@ function makeUnit(u) {
 }
 
 /* ---------- сборка мира ---------- */
-function rebuildWorld() {
+export function rebuildWorld() {
   if (!SCENE || !S || !S.map) return;
   const tex = buildGroundTexture();
   if (groundMesh.material.map) groundMesh.material.map.dispose();
@@ -336,6 +405,8 @@ function rebuildWorld() {
       w.userData.ph = hash(x, y);
       g.add(w);
       waterTiles.push(w);
+    } else if (S.mapId === 'artillery' && t.t === 'plain' && hash(x * 5, y * 3) > 0.72) {
+      g.add(makeWreck(x, y));
     }
     propRoot.add(g);
     propObjs.set(x + ',' + y, g);
@@ -344,7 +415,7 @@ function rebuildWorld() {
 }
 
 /* ---------- ввод ---------- */
-function cellXY3D(e) {
+export function cellXY3D(e) {
   const r = cv3.getBoundingClientRect();
   const nx = (e.clientX - r.left) / r.width * 2 - 1;
   const ny = -(e.clientY - r.top) / r.height * 2 + 1;
@@ -354,26 +425,26 @@ function cellXY3D(e) {
   const p = hit[0].point;
   return { x: Math.floor(p.x + COLSW / 2), y: Math.floor(p.z + ROWSW / 2) };
 }
-function bindInput() {
+export function bindInput() {
   cv3.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button === 2) { dragCam = true; lastPX = e.clientX; cv3.setPointerCapture(e.pointerId); return; }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const c = cellXY3D(e);
     if (!inB(c.x, c.y)) return;
-    hover = c;
+    setHover(c);
     handleClick(c.x, c.y);
     updateInfo();
   });
   cv3.addEventListener('pointermove', e => {
     if (dragCam) { camAz -= (e.clientX - lastPX) * 0.006; lastPX = e.clientX; updateCam(); return; }
     const c = cellXY3D(e);
-    if (!inB(c.x, c.y)) { if (hover) { hover = null; updateInfo(); } return; }
+    if (!inB(c.x, c.y)) { if (hover) { setHover(null); updateInfo(); } return; }
     const changed = !hover || hover.x !== c.x || hover.y !== c.y;
     hover = c;
     if (changed) updateInfo();
   });
   window.addEventListener('pointerup', () => { dragCam = false; });
-  cv3.addEventListener('pointerleave', () => { if (hover) { hover = null; updateInfo(); } });
+  cv3.addEventListener('pointerleave', () => { if (hover) { setHover(null); updateInfo(); } });
   cv3.addEventListener('contextmenu', e => { e.preventDefault(); cancelMode(); });
   cv3.addEventListener('wheel', e => {
     e.preventDefault();
@@ -389,7 +460,7 @@ function bindInput() {
 }
 
 /* ---------- подсветки ---------- */
-function hiMesh(i) {
+export function hiMesh(i) {
   if (hiPool[i]) return hiPool[i];
   const m = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false }));
@@ -398,7 +469,7 @@ function hiMesh(i) {
   hiPool[i] = m;
   return m;
 }
-function syncHighlights() {
+export function syncHighlights() {
   const want = [];
   if (S.spawn) {
     for (const t of spawnTiles(0)) want.push([t.x, t.y, 0x3b82f6, 0.45]);
@@ -428,7 +499,7 @@ function syncHighlights() {
 }
 
 /* ---------- кадр ---------- */
-function frame() {
+export function frame() {
   requestAnimationFrame(frame);
   if (!R) return;
   const now = performance.now();
@@ -446,7 +517,7 @@ function frame() {
   lastT = now;
 }
 
-function syncUnits(t) {
+export function syncUnits(t) {
   const alive = new Set();
   for (const u of S.units) {
     alive.add(u.id);
@@ -465,7 +536,7 @@ function syncUnits(t) {
   for (const [id, o] of unitObjs) if (!alive.has(id)) { unitRoot.remove(o); unitObjs.delete(id); }
 }
 
-function syncBuildings() {
+export function syncBuildings() {
   const sig = S.builds.map(b => b.id + ':' + b.bType + ':' + b.lvl).join(',');
   if (sig === bldSig) return;
   bldSig = sig;
@@ -483,7 +554,7 @@ function syncBuildings() {
   for (const [id, o] of bldObjs) if (!alive.has(id)) { o.parent && o.parent.remove(o); bldObjs.delete(id); }
 }
 
-function syncHQ() {
+export function syncHQ() {
   for (let side = 0; side < 2; side++) {
     const h = S.hq[side];
     const o = propObjs.get(h.x + ',' + h.y);
@@ -497,13 +568,13 @@ function syncHQ() {
 }
 
 /* ---------- 2D-оверлей: HP, уровни, всплывашки ---------- */
-function project(wx, wy, wz) {
+export function project(wx, wy, wz) {
   const v = new THREE.Vector3(wx, wy, wz).project(CAM);
   if (v.z > 1) return null;
   return { x: (v.x * 0.5 + 0.5) * 768, y: (-v.y * 0.5 + 0.5) * 512 };
 }
-function drawOverlay(now) {
-  const c = CTX;
+export function drawOverlay(now) {
+  const c = OVX;
   c.clearRect(0, 0, 768, 512);
   c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const u of S.units) {
@@ -525,7 +596,7 @@ function drawOverlay(now) {
       c.fillStyle = 'rgba(255,255,255,.9)'; c.font = 'bold 12px Segoe UI'; c.fillText('✓', p.x + 22, p.y - 8);
     }
   }
-  popups = popups.filter(p => now - p.t0 < p.dur);
+  prunePopups(now);
   for (const p of popups) {
     const k = (now - p.t0) / p.dur;
     const wx = p.x - BCX, wz = p.y - BCZ;
@@ -549,7 +620,7 @@ function drawOverlay(now) {
 }
 
 /* ---------- переключатель движка ---------- */
-function addEngineButton(is3d) {
+export function addEngineButton(is3d) {
   const foot = document.getElementById('mFoot');
   if (!foot || document.getElementById('mEngineBtn')) return;
   const b = document.createElement('button');
@@ -564,18 +635,4 @@ function addEngineButton(is3d) {
   foot.parentNode.insertBefore(b, foot);
 }
 
-/* ---------- автозапуск (в конце модуля, чтобы переменные были инициализированы) ---------- */
-(() => {
-  const q = new URLSearchParams(location.search);
-  if (q.get('engine') === '2d') return;                 /* явно просили 2D */
-  const probe = document.createElement('canvas');
-  if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) return;
-  try {
-    boot();
-  } catch (e) {
-    console.warn('3D-движок не запустился:', e);
-    document.body.classList.remove('eng3d');
-    const cv = document.getElementById('cv3');
-    if (cv) cv.remove();
-  }
-})();
+/* автозапуск теперь делает main.js — здесь только API движка */
