@@ -1,6 +1,6 @@
 ﻿/* Правила: движение, бой, экономика, ходы и ИИ. */
 import {BUILDS,CELL,COLS,DIFF,DIRS,HQ_HP,MAXLVL,MAPS,PRIORITY,ROWS,SIDES,TYPES,DEF,DEF_TURNS} from './data.js';
-import {S,addPopup,engine,nextId,resetIds,setState} from './state.js';
+import {S,addPopup,engine,nextId,resetIds,setState,loadProgress,saveProgress} from './state.js';
 import {cheb,inB,key,nm,sleep,tween,$} from './util.js';
 import {spawnTiles,unitAt,tile,buildAt,canBuildAt,barrTarget,buildMap,findHq,spawnUnit} from './map.js';
 import {computeReach,pathTo,actionTargets} from './movement.js';
@@ -8,7 +8,15 @@ export {computeReach,pathTo,actionTargets};
 import {sound} from './audio.js';
 
 import {renderLog,updateHUD,updateInfo} from './ui.js';
-export function income(side){let n=5,vill=0;for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const t=S.map[y][x];if(t.t==='village'&&t.owner===side){n+=2;vill++;}}for(const b of S.builds){if(b.side!==side)continue;if(b.bType==='farm')n+=3*b.lvl;else if(b.bType==='market')n+=(2+vill)*b.lvl;else if(b.bType==='sawmill')n+=2*vill*b.lvl;}return n;}
+export function unitCount(side){return S.units.filter(u=>u.side===side&&!u.dead).length;}
+export function income(side){let n=5,vill=0;for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const t=S.map[y][x];if(t.t==='village'&&t.owner===side){n+=2;vill++;}}for(const b of S.builds){if(b.side!==side)continue;
+ if(b.bType==='farm')n+=3*b.lvl;
+ else if(b.bType==='market')n+=(2+vill)*b.lvl;
+ else if(b.bType==='sawmill')n+=2*vill*b.lvl;
+ else if(b.bType==='warehouse')n+=unitCount(side)*b.lvl;
+ else if(b.bType==='mine')n+=5*b.lvl;
+ else if(b.bType==='tower')n+=b.lvl;}
+ return n;}
 export function atkBonus(side){let n=0;for(const b of S.builds)if(b.side===side&&b.bType==='arsenal')n+=7*b.lvl;return n;}
 export function countVillages(side){let n=0;for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const t=S.map[y][x];if(t.t==='village'&&t.owner===side)n++;}return n;}
 export function tdef(t){return t.isHQ?DEF.hq:t.isBarr?DEF.barricade:t.bType?DEF.building:DEF[tile(t.x,t.y).t];}
@@ -192,6 +200,12 @@ export async function endTurn(){
  await aiTurn();
  if(S.winner!=null)return;
  S.turn=0;S.turnNo++;
+ if(S.level&&levelGoalMet()){
+  const st=levelStars();
+  saveProgress(Object.assign(loadProgress(),{[S.level.id]:{stars:st,done:true}}));
+  win(0,'Цель уровня выполнена! ★'+st);
+  return;
+ }
  if(S.mode==='defense'){
   if(villagesFallen()){win(1,'Все деревни захвачены врагом!');return;}
   if(S.turnNo>DEF_TURNS){win(0,'Выстояли '+DEF_TURNS+' ходов — деревня спасена!');return;}
@@ -200,14 +214,42 @@ export async function endTurn(){
  S.busy=false;
  sound('turn');updateHUD();updateInfo();
 }
-export async function newGame(diff,map,mode){
+export function levelGoalMet(){
+ const L=S.level;
+ if(!L||!L.goal)return false;
+ const g=L.goal;
+ if(g.type==='build')return S.builds.length>=g.n;
+ if(g.type==='gold')return S.gold[0]>=g.n;
+ if(g.type==='units')return unitCount(0)>=g.n;
+ if(g.type==='survive')return S.turnNo>g.n;
+ return false;
+}
+export function levelGoalText(){
+ const L=S.level;
+ if(!L||!L.goal)return '';
+ const g=L.goal;
+ if(g.type==='build')return 'Постройте '+g.n+' построек';
+ if(g.type==='gold')return 'Накопите '+g.n+' золота';
+ if(g.type==='units')return 'Выставите '+g.n+' юнитов';
+ if(g.type==='survive')return 'Выдержите '+g.n+' ходов';
+ return 'Разрушьте вражеский штаб';
+}
+export function levelStars(){
+ const L=S.level;
+ if(!L)return 0;
+ const par=L.par||16,hp=S.hq[0].hp/S.hq[0].maxHp;
+ if(S.turnNo<=par&&hp>=.6)return 3;
+ if(S.turnNo<=par*1.5||hp>=.4)return 2;
+ return 1;
+}
+export async function newGame(diff,map,mode,level){
  if(!DIFF[diff])diff=(S&&S.diff)||'normal';
  if(mode!=='classic'&&mode!=='defense'&&mode!=='skirmish')mode=(S&&S.mode)||'classic';
  if(mode==='defense')map='village';
  else if(mode==='skirmish')map='arena';
  else if(!MAPS[map])map=(S&&S.mapId)||'classic';
  resetIds();
- setState({map:buildMap(map),mapId:map,mode:mode,units:[],builds:[],gold:[120,DIFF[diff].aiGold],turn:0,turnNo:1,diff,
+ setState({map:buildMap(map),mapId:map,mode:mode,level:level||null,units:[],builds:[],gold:[120,DIFF[diff].aiGold],turn:0,turnNo:1,diff,
   sel:null,selB:null,spawn:null,build:null,reach:null,winner:null,log:[],busy:false,hq:null,
   stats:{kills:0,built:0,upg:0}});
  const h0=findHq(0),h1=findHq(1);

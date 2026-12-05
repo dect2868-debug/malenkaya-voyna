@@ -1,11 +1,41 @@
 ﻿/* Интерфейс: HUD, карточки, магазин, меню, горячие клавиши. */
-import {BUILDS,COLS,DIFF,MAPS,MODE_INFO,MODE_NAME,ROWS,TYPES,TNAME,SIDES,DEF,MAXLVL,DEF_TURNS} from './data.js';
-import {S,buildBtns,muted,setHover,setMuted,shopBtns,hover,addPopup} from './state.js';
+import {BUILDS,COLS,DIFF,MAPS,MODE_INFO,MODE_NAME,ROWS,TYPES,TNAME,SIDES,DEF,MAXLVL,DEF_TURNS,LEVELS} from './data.js';
+import {S,buildBtns,muted,setHover,setMuted,shopBtns,hover,addPopup,loadProgress} from './state.js';
 import {$,cheb,inB,key,nm} from './util.js';
 import {spawnTiles,tile,unitAt,buildAt,canBuildAt} from './map.js';
 import {sound} from './audio.js';
-import {buy,buildMode,cancelMode,endTurn,newGame,playerUpgrade,select,handleClick,upgCost,canPlayerUpgrade,countVillages,log,actionTargets,dmgRange,income,upgMult} from './rules.js';
-export let selMap='classic',selMode='classic';
+import {buy,buildMode,cancelMode,endTurn,newGame,playerUpgrade,select,handleClick,upgCost,canPlayerUpgrade,countVillages,log,actionTargets,dmgRange,income,upgMult,levelGoalText} from './rules.js';
+export let selMap='classic',selMode='classic',selTab='levels';
+/* ===== ВКЛАДКИ МЕНЮ И КАМПАНИЯ УРОВНЕЙ ===== */
+export function applyTab(){
+ const lv=$('mLevels'),fr=$('mFree');
+ if(lv)lv.hidden=selTab!=='levels';
+ if(fr)fr.hidden=selTab!=='free';
+ document.querySelectorAll('.tabBtn').forEach(x=>x.classList.toggle('active',x.dataset.tab===selTab));
+ if(selTab==='levels')renderLevels();
+}
+export function renderLevels(){
+ const box=$('mLevels');
+ if(!box)return;
+ const prog=loadProgress();
+ box.innerHTML='';
+ for(const L of LEVELS){
+  const prev=L.id>1?prog[L.id-1]:null;
+  const locked=L.id>1&&!(prev&&prev.done);
+  const p=prog[L.id];
+  const b=document.createElement('button');
+  b.className='lvlBtn'+(p&&p.done?' done':'');
+  b.disabled=locked;
+  b.innerHTML='<em>'+(locked?'🔒':L.id)+'</em><b>'+L.name+'</b><span>'+
+   MAPS[L.map].icon+' '+MAPS[L.map].name+' · '+DIFF[L.diff].name+'<br>'+L.desc+'</span><i>'+
+   (p&&p.stars?'★'.repeat(p.stars)+'☆'.repeat(3-p.stars):(locked?'':'☆☆☆'))+'</i>';
+  b.addEventListener('click',()=>{
+   $('menu').hidden=true;
+   newGame(L.diff,L.map,'classic',L);
+  });
+  box.appendChild(b);
+ }
+}
 export function applyModeUI(){
  document.querySelectorAll('.modeBtn').forEach(x=>x.classList.toggle('active',x.dataset.mode===selMode));
  const fixed=selMode!=='classic';
@@ -27,6 +57,7 @@ export function showMenu(){
  }
  if(S&&S.mode)selMode=S.mode;
  applyModeUI();
+ applyTab();
  if(S)r.textContent='Продолжить — ход '+S.turnNo+' ('+(DIFF[S.diff]?DIFF[S.diff].name:'')+' · '+(MAPS[S.mapId]?MAPS[S.mapId].name:'')+' · '+(MODE_NAME[S.mode]||'')+')';
 }
 /* ===== HUD ===== */
@@ -51,7 +82,7 @@ export function updateHUD(){
  $('goldText').textContent=S.gold[0];
  $('goldInc').textContent='+'+income(0)+' за ход';
  const bs=$('brandSub');
- if(bs&&MAPS[S.mapId])bs.textContent=(S.mode==='defense'?'🛡 Оборона деревни: ход '+Math.min(S.turnNo,DEF_TURNS)+'/'+DEF_TURNS:MAPS[S.mapId].icon+' '+MAPS[S.mapId].name+' · '+MAPS[S.mapId].desc);
+ if(bs&&MAPS[S.mapId])bs.textContent=(S.level?'🎯 Уровень '+S.level.id+' · '+levelGoalText():S.mode==='defense'?'🛡 Оборона деревни: ход '+Math.min(S.turnNo,DEF_TURNS)+'/'+DEF_TURNS:MAPS[S.mapId].icon+' '+MAPS[S.mapId].name+' · '+MAPS[S.mapId].desc);
  const h0=S.hq[0],h1=S.hq[1];
  const p0=Math.max(0,h0.hp/h0.maxHp*100),p1=Math.max(0,h1.hp/h1.maxHp*100);
  $('baseText').textContent=Math.max(0,h0.hp)+'/'+h0.maxHp;
@@ -288,7 +319,7 @@ export function bindHotkeys(){
  document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){cancelMode();return;}
  if(!S||S.busy||S.turn!==0||S.winner!=null||!$('menu').hidden)return;
- const BUILD_KEYS={f:'farm',w:'wall',t:'tower',m:'market',s:'sawmill',a:'arsenal'};
+ const BUILD_KEYS={f:'farm',w:'wall',t:'tower',m:'market',s:'sawmill',a:'arsenal',d:'warehouse',r:'mine'};
  if(e.key>='1'&&e.key<=String(Object.keys(TYPES).length)){
   const t=Object.keys(TYPES)[+e.key-1];
   if(t){buy(t);e.preventDefault();}
@@ -315,7 +346,7 @@ $('endBtn').addEventListener('click',endTurn);
 $('mEnd').addEventListener('click',endTurn);
 $('mCancel').addEventListener('click',cancelMode);
 $('cancelBtn').addEventListener('click',cancelMode);
-$('resetBtn').addEventListener('click',()=>{if(S)newGame(S.diff,S.mapId,S.mode);});
+$('resetBtn').addEventListener('click',()=>{if(S)newGame(S.diff,S.mapId,S.mode,S.level);});
 $('menuBtn').addEventListener('click',showMenu);
 $('sndBtn').addEventListener('click',()=>{
  setMuted(!muted);
@@ -323,7 +354,12 @@ $('sndBtn').addEventListener('click',()=>{
  const b=$('sndBtn');b.textContent=muted?'🔇':'🔊';b.classList.toggle('off',muted);
  if(!muted)sound('coin');
 });
-$('againBtn').addEventListener('click',()=>newGame(S&&S.diff,S&&S.mapId,S&&S.mode));
+$('againBtn').addEventListener('click',()=>newGame(S&&S.diff,S&&S.mapId,S&&S.mode,S&&S.level));
+document.querySelectorAll('.tabBtn').forEach(b=>b.addEventListener('click',()=>{
+ selTab=b.dataset.tab;
+ applyTab();
+ sound('select');
+}));
 document.querySelectorAll('.modeBtn').forEach(b=>b.addEventListener('click',()=>{
  selMode=b.dataset.mode;
  applyModeUI();

@@ -46,6 +46,24 @@ export const MAPS={
   '.F...V......',
   '.....X..F..H',
   '.B........M.']},
+ pass:{name:'Перевал',icon:'⛰️',desc:'горные хребты и узкие проходы',rows:[
+  '..M....M..H.',
+  '.M..V..M....',
+  '...M....M...',
+  '..F.M.V.M.F.',
+  '..M....M....',
+  '.M..V..M..F.',
+  '.B..........',
+  '.....M.V.M..']},
+ fortress:{name:'Крепость',icon:'🏰',desc:'стены, ворота и внутренний двор',rows:[
+  '..XXXX...H..',
+  '..X..X......',
+  '....X...X...',
+  '...X.V.X.F..',
+  '..F...X....V',
+  '.V.B.....X..',
+  '......F.....',
+  '..M.......M.']},
  village:{name:'Защита деревни',icon:'🛡️',desc:'оборона: враг идёт волнами',rows:[
   '..M.......H.',
   '.F..M..F....',
@@ -73,6 +91,8 @@ export const BUILDS={
  tower:{name:'Башня',cost:80,hp:90,icon:'🗼',desc:'В начале вашего хода стреляет по врагу в радиусе 2.'},
  market:{name:'Рынок',cost:70,hp:80,icon:'🏪',desc:'+2 золота за уровень и +1 за каждую вашу деревню в каждый ход.'},
  sawmill:{name:'Лесопилка',cost:60,hp:80,icon:'🪚',desc:'+2 золота за уровень за каждую вашу деревню.'},
+ warehouse:{name:'Склад',cost:90,hp:110,icon:'📦',desc:'+1 золото за уровень за каждого вашего юнита.'},
+ mine:{name:'Рудник',cost:120,hp:130,icon:'⛏️',desc:'+5 золота за уровень в каждый ход.'},
  arsenal:{name:'Арсенал',cost:130,hp:120,icon:'⚒️',desc:'+7 к атаке всех ваших юнитов за уровень.'}};
 export const DIFF={
  easy:{name:'Лёгкая',aiGold:80,aiUpg:1,aiBuy:1,desc:'враг экономит'},
@@ -83,6 +103,21 @@ export const SIDES=[{name:'Вы',color:'#3b82f6',light:'#93c5fd'},{name:'Про�
 export const DEF={plain:0,forest:.3,village:.2,mountain:0,water:0,hq:.2,barricade:.2,building:.25};
 export const TNAME={plain:'Равнина',forest:'Лес (+30% защиты)',mountain:'Горы (непроходимы)',water:'Река (непроходима)',village:'Деревня (+2 золота)',hq:'Штаб (+5 золота)',barricade:'Баррикада (разрушаемая)'};
 export const PRIORITY={healer:1.7,archer:1.4,mage:1.3,ballista:1.25,warrior:1.15,knight:1};
+
+/* ===== УРОВНИ (кампания) ===== */
+export const LEVELS=[
+ {id:1,map:'classic',diff:'easy',goal:{type:'destroy'},par:14,name:'Первые клинки',desc:'Разрушьте вражеский штаб'},
+ {id:2,map:'classic',diff:'easy',goal:{type:'build',n:3},par:12,name:'Хозяйство',desc:'Постройте 3 постройки'},
+ {id:3,map:'river',diff:'easy',goal:{type:'gold',n:500},par:14,name:'Мосты',desc:'Накопите 500 золота'},
+ {id:4,map:'river',diff:'normal',goal:{type:'destroy'},par:16,name:'Переправа',desc:'Возьмите реку и сломайте врага'},
+ {id:5,map:'arena',diff:'easy',goal:{type:'survive',n:8},par:10,name:'Арена',desc:'Выдержите 8 ходов на открытом поле'},
+ {id:6,map:'islands',diff:'normal',goal:{type:'units',n:6},par:16,name:'Экспедиция',desc:'Выставите 6 бойцов на островах'},
+ {id:7,map:'artillery',diff:'normal',goal:{type:'destroy'},par:16,name:'Артиллерия',desc:'Пробейтесь через воронки'},
+ {id:8,map:'village',diff:'normal',goal:{type:'survive',n:10},par:12,name:'Деревня',desc:'Отразите 10 волн'},
+ {id:9,map:'pass',diff:'hard',goal:{type:'build',n:5},par:18,name:'Перевал',desc:'Постройте 5 укреплений'},
+ {id:10,map:'fortress',diff:'hard',goal:{type:'destroy'},par:18,name:'Крепость',desc:'Прорвитесь за стены'},
+ {id:11,map:'classic',diff:'hard',goal:{type:'gold',n:900},par:20,name:'Жила столицы',desc:'Соберите 900 золота'},
+ {id:12,map:'fortress',diff:'legend',goal:{type:'destroy'},par:20,name:'Легенда',desc:'Финальное испытание'}];
 export const DIRS=[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
 export const HQ_HP=200;
 export const MAXLVL=3;

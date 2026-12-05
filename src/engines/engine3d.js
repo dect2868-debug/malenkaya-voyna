@@ -11,7 +11,9 @@ import {texTile} from '../core/textures.js';
 import {spawnTiles,canBuildAt,tile} from '../core/map.js';
 import {handleClick,actionTargets,cancelMode} from '../core/rules.js';
 import {updateInfo} from '../core/ui.js';
-const OVX=document.getElementById('cv').getContext('2d');   /* слой HUD поверх сцены */
+const OVX=document.getElementById('cv').getContext('2d');   /* слой HUD (только для 2D-движка) */
+const badgeCache=new Map(), popupCache=new Map(), popupSprites=new Map();
+let barRoot=null, selMarker=null;
 
 const COLSW = 12, ROWSW = 8;
 const BCX = (COLSW - 1) / 2, BCZ = (ROWSW - 1) / 2;
@@ -36,8 +38,9 @@ export function boot() {
   document.body.classList.add('eng3d');
   const st = document.createElement('style');
   st.textContent = `body.eng3d #boardWrap{aspect-ratio:3/2}
-body.eng3d #cv3{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:none;z-index:1;background:#0b1220}
-body.eng3d #cv{position:absolute;inset:0;width:100%!important;height:100%!important;pointer-events:none;background:transparent;z-index:2}`;
+body.eng3d #cv3{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:none;z-index:1;background:#0b1220;cursor:pointer}
+body.eng3d #cv{position:absolute;inset:0;width:100%!important;height:100%!important;pointer-events:none;background:transparent;z-index:2;display:none}
+body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:none;z-index:3;border-radius:12px;background:radial-gradient(ellipse at 50% 42%,rgba(0,0,0,0) 42%,rgba(2,6,18,.5) 100%)}`;
   document.head.appendChild(st);
 
   const wrap = document.getElementById('boardWrap');
@@ -55,7 +58,19 @@ body.eng3d #cv{position:absolute;inset:0;width:100%!important;height:100%!import
 
   SCENE = new THREE.Scene();
   SCENE.background = new THREE.Color(0x0a1020);
-  SCENE.fog = new THREE.Fog(0x0a1020, 16, 34);
+  SCENE.fog = new THREE.Fog(0x0a1020, 18, 40);
+
+  /* градиентное небо — вместо однотонной заливки */
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(70, 32, 20),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      uniforms: { top: { value: new THREE.Color(0x0a1224) }, mid: { value: new THREE.Color(0x2b4a6e) }, bot: { value: new THREE.Color(0x4a6a8c) } },
+      vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      fragmentShader: 'uniform vec3 top;uniform vec3 mid;uniform vec3 bot;varying vec3 vP;void main(){float h=normalize(vP).y*0.5+0.5;vec3 c=mix(bot,mid,smoothstep(0.30,0.52,h));c=mix(c,top,smoothstep(0.52,0.95,h));gl_FragColor=vec4(c,1.0);}'
+    })
+  );
+  SCENE.add(sky);
 
   CAM = new THREE.PerspectiveCamera(46, 1.5, 0.1, 120);
   RAY = new THREE.Raycaster();
@@ -77,7 +92,16 @@ body.eng3d #cv{position:absolute;inset:0;width:100%!important;height:100%!import
   propRoot = new THREE.Group(); SCENE.add(propRoot);
   unitRoot = new THREE.Group(); SCENE.add(unitRoot);
   fxRoot = new THREE.Group(); SCENE.add(fxRoot);
+  barRoot = new THREE.Group(); SCENE.add(barRoot);
   hiRoot = new THREE.Group(); SCENE.add(hiRoot);
+
+  /* маркер выбранного юнита — объёмный конус в 3D */
+  selMarker = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.18, 10),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x334155, roughness: 0.4 }));
+  selMarker.rotation.x = Math.PI;
+  selMarker.visible = false;
+  selMarker.renderOrder = 998;
+  fxRoot.add(selMarker);
 
   const geo = new THREE.PlaneGeometry(COLSW, ROWSW, 48, 32);
   geo.rotateX(-Math.PI / 2);
@@ -129,7 +153,8 @@ body.eng3d #cv{position:absolute;inset:0;width:100%!important;height:100%!import
       camAz = az; camElev = el; camDist = d;
       if (fov) { CAM.fov = fov; CAM.updateProjectionMatrix(); }
       updateCam();
-    }
+    },
+    render: () => { if (R && S) { syncUnits(performance.now() / 1000); syncHighlights(); syncPopups(performance.now()); R.render(SCENE, CAM); } }
   };
   requestAnimationFrame(frame);
 }
@@ -304,6 +329,24 @@ function makeBuild(b) {
     const cannon = mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.34, 8), M(0x39414d, { metalness: 0.5 }), 0, 0.22, -0.3);
     cannon.rotation.x = Math.PI / 2.6;
     g.add(roof, crate, barrel, barrel2, cannon);
+  } else if (b.bType === 'warehouse') {
+    /* склад: штабель, ящики и подъёмник */
+    g.add(mesh(new THREE.BoxGeometry(0.58, 0.3, 0.48), M(0x8b6f47), 0, 0.15, 0));
+    const roof = mesh(new THREE.BoxGeometry(0.62, 0.05, 0.52), M(0x5d452c), 0, 0.32, 0);
+    const crate = mesh(new THREE.BoxGeometry(0.18, 0.14, 0.16), M(0xa9713f), 0.22, 0.07, 0.18);
+    const crate2 = mesh(new THREE.BoxGeometry(0.16, 0.12, 0.14), M(0x7c4a1e), 0.04, 0.06, 0.22);
+    const beam = mesh(new THREE.BoxGeometry(0.04, 0.34, 0.04), M(0x4b5563), -0.2, 0.17, -0.16);
+    const hook = mesh(new THREE.BoxGeometry(0.12, 0.03, 0.03), M(0x9ca3af), -0.14, 0.32, -0.16);
+    g.add(roof, crate, crate2, beam, hook);
+  } else if (b.bType === 'mine') {
+    /* рудник: шахта, вагонетка и рельсы */
+    g.add(mesh(new THREE.BoxGeometry(0.42, 0.2, 0.3), M(0x5f6874), 0, 0.1, 0.02));
+    const mouth = mesh(new THREE.BoxGeometry(0.26, 0.2, 0.1), M(0x111827), 0, 0.13, 0.16);
+    const cart = mesh(new THREE.BoxGeometry(0.2, 0.14, 0.16), M(0x7c4a1e), 0.24, 0.1, 0.1);
+    const rail = mesh(new THREE.BoxGeometry(0.5, 0.02, 0.02), M(0x9ca3af), 0.1, 0.02, 0.16);
+    const rail2 = mesh(new THREE.BoxGeometry(0.5, 0.02, 0.02), M(0x9ca3af), 0.1, 0.02, 0.24);
+    const ore = mesh(new THREE.IcosahedronGeometry(0.06, 0), M(0xfbbf24, { metalness: 0.6, roughness: 0.3 }), -0.14, 0.2, 0.1);
+    g.add(mouth, cart, rail, rail2, ore);
   } else {
     g.add(mesh(new THREE.BoxGeometry(0.5, 0.26, 0.42), M(0xd9c9a0), 0, 0.13, 0));
     const a = mesh(new THREE.ConeGeometry(0.34, 0.16, 4), M(0xb5472f), 0, 0.33, 0);
@@ -325,6 +368,23 @@ export function makeUnit(u) {
   g.add(body, belt, head,
     mesh(new THREE.SphereGeometry(0.016, 6, 6), eye, -0.035, 0.45, 0.09),
     mesh(new THREE.SphereGeometry(0.016, 6, 6), eye, 0.035, 0.45, 0.09));
+  /* наплечники и плащ — объём и характер бойца */
+  if (u.type === 'warrior' || u.type === 'archer' || u.type === 'knight') {
+    const pm = M(0xcbd5e1, { metalness: 0.35, roughness: 0.5 });
+    const padL = mesh(new THREE.SphereGeometry(0.075, 10, 8), pm, -0.16, 0.32, 0);
+    const padR = mesh(new THREE.SphereGeometry(0.075, 10, 8), pm, 0.16, 0.32, 0);
+    padL.scale.set(1, 0.6, 1); padR.scale.set(1, 0.6, 1);
+    g.add(padL, padR);
+  }
+  if (u.type === 'warrior' || u.type === 'knight' || u.type === 'mage' || u.type === 'archer') {
+    const cape = mesh(new THREE.BoxGeometry(0.27, 0.36, 0.03), M(col, { roughness: 0.95 }), 0, 0.23, -0.15);
+    cape.rotation.x = -0.14;
+    g.add(cape);
+  }
+  if (u.type === 'archer') {
+    const hood = mesh(new THREE.SphereGeometry(0.115, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), M(lite, { roughness: 0.95 }), 0, 0.46, -0.02);
+    g.add(hood);
+  }
   if (u.type === 'warrior') {
     const sw = mesh(new THREE.BoxGeometry(0.035, 0.34, 0.09), M(0xd7dee8, { metalness: 0.5, roughness: 0.3 }), 0.2, 0.3, 0.04);
     sw.rotation.z = -0.25;
@@ -375,6 +435,19 @@ export function makeUnit(u) {
   const ring = mesh(new THREE.TorusGeometry(0.21, 0.028, 8, 20).rotateX(Math.PI / 2), M(0x1f2937, { roughness: 0.9 }), 0, 0.02, 0);
   ring.castShadow = false;
   g.add(ring);
+  /* 3D-полоска здоровья (билборд) + значок уровня */
+  const bar = new THREE.Group();
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.1),
+    new THREE.MeshBasicMaterial({ color: 0x0b1220, transparent: true, opacity: 0.85, depthTest: false }));
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.065),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e, depthTest: false }));
+  fill.position.z = 0.002;
+  bg.renderOrder = 998; fill.renderOrder = 999;
+  bar.add(bg, fill);
+  bar.visible = false;
+  barRoot.add(bar);
+  g.userData.bar = bar;
+  g.userData.fill = fill;
   g.userData.id = u.id;
   return g;
 }
@@ -495,7 +568,9 @@ export function syncHighlights() {
     const u = S.sel;
     selRing.visible = true;
     selRing.position.set(cellWX(u.x), terrH(cellWX(u.x), cellWZ(u.y)) + 0.05, cellWZ(u.y));
-  } else selRing.visible = false;
+    selMarker.visible = true;
+    selMarker.position.set(cellWX(u.x), terrH(cellWX(u.x), cellWZ(u.y)) + 0.98 + Math.sin(performance.now() / 200) * 0.05, cellWZ(u.y));
+  } else { selRing.visible = false; selMarker.visible = false; }
 }
 
 /* ---------- кадр ---------- */
@@ -511,7 +586,7 @@ export function frame() {
     syncHighlights();
     waterTiles.forEach((w, i) => { w.position.y = -0.03 + Math.sin(t * 1.6 + w.userData.ph * 6) * 0.012; });
     selRing && (selRing.scale.setScalar(1 + Math.sin(now / 180) * 0.07));
-    drawOverlay(now);
+    syncPopups(now);
   }
   R.render(SCENE, CAM);
   lastT = now;
@@ -532,8 +607,88 @@ export function syncUnits(t) {
     o.rotation.y = 0.55 + Math.sin(t * 0.7 + u.id) * 0.12;
     const sc = (u.fade !== undefined ? Math.max(0.05, u.fade) : 1) * 1.25;
     o.scale.setScalar(sc * (u.acted ? 0.94 : 1));
+    /* полоска HP — 3D-билборд над юнитом */
+    const bar = o.userData.bar;
+    if (bar) {
+      const r = Math.max(0, u.hp / u.maxHp);
+      bar.visible = !u.dead && u.fade !== 0;
+      bar.position.set(wx, terrH(wx, wz) + 0.86, wz);
+      bar.quaternion.copy(CAM.quaternion);
+      const fill = o.userData.fill;
+      fill.scale.x = Math.max(0.001, r);
+      fill.position.x = -(1 - r) * 0.26;
+      fill.material.color.setHex(r > 0.6 ? 0x22c55e : r > 0.3 ? 0xeab308 : 0xef4444);
+    }
+    /* значок уровня юнита — 3D-спрайт рядом с полоской */
+    if (u.lvl > 1) {
+     if (!o.userData.badge) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: badgeTexture(u.lvl), transparent: true, depthTest: false }));
+      sp.scale.set(0.17, 0.17, 1);
+      sp.renderOrder = 1001;
+      barRoot.add(sp);
+      o.userData.badge = sp;
+     }
+     const bd = o.userData.badge;
+     bd.visible = true;
+     bd.material.map = badgeTexture(u.lvl);
+     bd.material.needsUpdate = true;
+     bd.position.set(wx - 0.34, terrH(wx, wz) + 0.86, wz);
+    } else if (o.userData.badge) o.userData.badge.visible = false;
   }
-  for (const [id, o] of unitObjs) if (!alive.has(id)) { unitRoot.remove(o); unitObjs.delete(id); }
+  for (const [id, o] of unitObjs) if (!alive.has(id)) {
+    unitRoot.remove(o);
+    if (o.userData.bar) barRoot.remove(o.userData.bar);
+    if (o.userData.badge) barRoot.remove(o.userData.badge);
+    unitObjs.delete(id);
+  }
+}
+
+/* ===== 3D-всплывашки урона (спрайты с текстом) ===== */
+function badgeTexture(n) {
+  const key = 'b' + n;
+  if (badgeCache.has(key)) return badgeCache.get(key);
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.beginPath(); g.arc(32, 32, 26, 0, 7);
+  g.fillStyle = '#1f2937'; g.fill();
+  g.lineWidth = 5; g.strokeStyle = n >= 3 ? '#f59e0b' : '#fbbf24'; g.stroke();
+  g.font = 'bold 34px Segoe UI'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = n >= 3 ? '#f59e0b' : '#fbbf24'; g.fillText(n, 32, 34);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  badgeCache.set(key, t);
+  return t;
+}
+function popupTexture(text, color) {
+  const key = text + color;
+  if (popupCache.has(key)) return popupCache.get(key);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const g = c.getContext('2d');
+  g.font = 'bold 64px Segoe UI'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 10; g.strokeStyle = 'rgba(0,0,0,.9)'; g.strokeText(text, 128, 50);
+  g.fillStyle = color; g.fillText(text, 128, 50);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  popupCache.set(key, t);
+  return t;
+}
+function syncPopups(now) {
+  prunePopups(now);
+  const alive = new Set();
+  for (const p of popups) {
+    alive.add(p);
+    let s = popupSprites.get(p);
+    if (!s) {
+      s = new THREE.Sprite(new THREE.SpriteMaterial({ map: popupTexture(p.text, p.color), transparent: true, depthTest: false }));
+      s.scale.set(0.62, 0.23, 1);
+      s.renderOrder = 1000;
+      fxRoot.add(s);
+      popupSprites.set(p, s);
+    }
+    const k = (now - p.t0) / p.dur;
+    const wx = p.x - BCX, wz = p.y - BCZ;
+    s.position.set(wx, terrH(wx, wz) + 0.85 + k * 0.85, wz);
+    s.material.opacity = Math.max(0, 1 - k * k);
+  }
+  for (const [p, s] of popupSprites) if (!alive.has(p)) { fxRoot.remove(s); popupSprites.delete(p); }
 }
 
 export function syncBuildings() {

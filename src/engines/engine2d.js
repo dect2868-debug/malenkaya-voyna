@@ -310,6 +310,36 @@ export function drawBuilds(){
    c.beginPath();c.moveTo(px+44,py+50);c.lineTo(px+54,py+28);c.stroke();
    c.fillStyle='#1f2937';
    c.beginPath();c.ellipse(px+44,py+50,5,3,0,0,7);c.fill();
+  }else if(b.bType==='warehouse'){
+   /* склад: штабель, ящики и кран */
+   const sg=c.createLinearGradient(px,py+14,px,py+56);
+   sg.addColorStop(0,'#a9713f');sg.addColorStop(1,'#6b4423');
+   rr(c,px+6,py+16,52,40,4);c.fillStyle=sg;c.fill();
+   c.fillStyle='#5d452c';
+   c.beginPath();c.moveTo(px+3,py+16);c.lineTo(px+32,py+3);c.lineTo(px+61,py+16);c.closePath();c.fill();
+   c.fillStyle='#c9a227';
+   rr(c,px+12,py+30,14,12,2);c.fill();
+   c.fillStyle='#8b5a2b';
+   rr(c,px+32,py+34,13,11,2);c.fill();
+   c.strokeStyle='#4b5563';c.lineWidth=2;
+   c.beginPath();c.moveTo(px+14,py+16);c.lineTo(px+14,py+4);c.lineTo(px+26,py+4);c.stroke();
+   c.fillStyle='#9ca3af';
+   rr(c,px+23,py+6,5,5,1);c.fill();
+  }else if(b.bType==='mine'){
+   /* рудник: штрек, вагонетка и рельсы */
+   c.fillStyle='#5f6874';
+   rr(c,px+8,py+18,40,38,4);c.fill();
+   c.fillStyle='#111827';
+   rr(c,px+18,py+28,20,20,3);c.fill();
+   c.strokeStyle='#9ca3af';c.lineWidth=1.6;
+   c.beginPath();c.moveTo(px+14,py+56);c.lineTo(px+56,py+56);c.stroke();
+   c.beginPath();c.moveTo(px+14,py+60);c.lineTo(px+56,py+60);c.stroke();
+   c.fillStyle='#7c4a1e';
+   rr(c,px+30,py+40,16,12,2);c.fill();
+   c.fillStyle='#fbbf24';
+   c.beginPath();c.arc(px+38,py+38,4,0,7);c.fill();
+   c.fillStyle='#4b5563';
+   c.beginPath();c.arc(px+34,py+52,3,0,7);c.arc(px+42,py+52,3,0,7);c.fill();
   }else{
    const sg=c.createLinearGradient(px,py+14,px,py+56);
    sg.addColorStop(0,'#c2cad4');sg.addColorStop(1,'#7f8994');
