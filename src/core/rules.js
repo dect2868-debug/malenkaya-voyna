@@ -9,14 +9,27 @@ import {sound} from './audio.js';
 
 import {renderLog,updateHUD,updateInfo} from './ui.js';
 export function unitCount(side){return S.units.filter(u=>u.side===side&&!u.dead).length;}
-export function income(side){let n=5,vill=0;for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const t=S.map[y][x];if(t.t==='village'&&t.owner===side){n+=2;vill++;}}for(const b of S.builds){if(b.side!==side)continue;
- if(b.bType==='farm')n+=3*b.lvl;
- else if(b.bType==='market')n+=(2+vill)*b.lvl;
- else if(b.bType==='sawmill')n+=2*vill*b.lvl;
- else if(b.bType==='warehouse')n+=unitCount(side)*b.lvl;
- else if(b.bType==='mine')n+=5*b.lvl;
- else if(b.bType==='tower')n+=b.lvl;}
- return n;}
+/* разбивка дохода по источникам — показываем игроку честные цифры */
+export function incomeBreakdown(side){
+ const b={base:5,villages:0,farms:0,markets:0,sawmills:0,warehouses:0,mines:0,towers:0};
+ let vill=0;
+ for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const t=S.map[y][x];if(t.t==='village'&&t.owner===side){b.villages+=2;vill++;}}
+ b.base+=b.villages;
+ for(const bl of S.builds){
+  if(bl.side!==side)continue;
+  if(bl.bType==='farm')b.farms+=4*bl.lvl;
+  else if(bl.bType==='market')b.markets+=(2+vill)*bl.lvl;
+  else if(bl.bType==='sawmill')b.sawmills+=2*vill*bl.lvl;
+  else if(bl.bType==='warehouse')b.warehouses+=unitCount(side)*bl.lvl;
+  else if(bl.bType==='mine')b.mines+=5*bl.lvl;
+  else if(bl.bType==='tower')b.towers+=bl.lvl;
+ }
+ return b;
+}
+export function income(side){
+ const b=incomeBreakdown(side);
+ return b.base+b.farms+b.markets+b.sawmills+b.warehouses+b.mines+b.towers;
+}
 export function atkBonus(side){let n=0;for(const b of S.builds)if(b.side===side&&b.bType==='arsenal')n+=7*b.lvl;return n;}
 export function countVillages(side){let n=0;for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const t=S.map[y][x];if(t.t==='village'&&t.owner===side)n++;}return n;}
 export function tdef(t){return t.isHQ?DEF.hq:t.isBarr?DEF.barricade:t.bType?DEF.building:DEF[tile(t.x,t.y).t];}
@@ -185,10 +198,16 @@ export async function towerPhase(side){
 }
 export async function startTurn(side){
  const inc=income(side);
+ const br=incomeBreakdown(side);
  S.gold[side]+=inc;
  if(side===1&&S.mode==='defense'){const bonus=30+6*S.turnNo;S.gold[1]+=bonus;log('Волна врага: +'+bonus+' золота','#fecaca');}
  for(const u of S.units){if(u.side===side){u.moved=false;u.acted=false;}}
  log(`— ${SIDES[side].name}: +${inc} золота`,'#6b7280');
+ /* честно показываем, сколько принесли фермы и прочие источники */
+ if(br.farms>0)log(`   🌾 Фермы принесли +${br.farms} золота`,'#86efac');
+ if(br.villages>0)log(`   🏘 Деревни: +${br.villages}`,'#fde68a');
+ if(br.markets+br.sawmills+br.warehouses+br.mines+br.towers>0)
+  log(`   🏪 Прочие источники: +${br.markets+br.sawmills+br.warehouses+br.mines+br.towers}`,'#93c5fd');
  addPopup(S.hq[side].x,S.hq[side].y,'+'+inc+' 💰','#fbbf24');
  updateHUD();
  await towerPhase(side);
@@ -424,6 +443,8 @@ export function aiBestAction(u){
    let sc=Math.min(exp,e.hp)*10;
    if(exp>=e.hp)sc+=70;
    sc=sc*PRIORITY[e.type]+stand;
+   /* фокус-огонь: все бьют самого слабого бойца игрока */
+   if(S.aiFocus&&e.id===S.aiFocus.id)sc+=60;
    if(!best||sc>best.sc)best={sc,tx,ty,target:e};
   }
   const hq=S.hq[1-u.side];
@@ -435,7 +456,10 @@ export function aiBestAction(u){
   for(const b of S.builds){
    if(b.side===u.side||cheb(tx,ty,b.x,b.y)>d.range)continue;
    const exp=avgDmg(u,b);
-   let sc=Math.min(exp,b.hp)*6+(exp>=b.hp?35:0)+(b.bType==='farm'?18:0)+stand;
+   let sc=Math.min(exp,b.hp)*6+(exp>=b.hp?35:0)+stand;
+   /* приоритет экономики игрока: фермы, рынки, рудники, лесопилки */
+   if(b.bType==='farm'||b.bType==='market'||b.bType==='mine'||b.bType==='sawmill')sc*=1.45;
+   if(b.bType==='tower'||b.bType==='arsenal')sc*=1.15;
    if(!best||sc>best.sc)best={sc,tx,ty,target:b};
   }
   for(const br of barrs){
@@ -448,17 +472,27 @@ export function aiBestAction(u){
  return best;
 }
 export function aiGoal(u){
+ const myHq=S.hq[u.side],enemyHq=S.hq[1-u.side];
+ const enemies=S.units.filter(e=>e.side!==u.side&&!e.dead);
+ /* раненый отступает к своему штабу, если враг рядом */
+ if(u.hp/u.maxHp<.32&&enemies.length){
+  const near=nearest(u,enemies);
+  if(cheb(u.x,u.y,near.x,near.y)<=3)return{x:myHq.x,y:myHq.y};
+ }
  if(u.type==='healer'){
   const mates=S.units.filter(m=>m.side===u.side&&m!==u&&!m.dead&&m.type!=='healer');
   if(mates.length)return nearest(u,mates);
  }
- const enemies=S.units.filter(e=>e.side!==u.side&&!e.dead);
  if(enemies.length){
-  const hq=S.hq[u.side];
-  const defenders=enemies.filter(e=>cheb(e.x,e.y,hq.x,hq.y)<=4);
-  return nearest(u,defenders.length?defenders:enemies);
+  /* сначала защищаем свой штаб */
+  const defenders=enemies.filter(e=>cheb(e.x,e.y,myHq.x,myHq.y)<=5);
+  if(defenders.length)return nearest(u,defenders);
+  const target=nearest(u,enemies);
+  /* если враг далеко — идём к его штабу, а не бегаем по карте */
+  if(cheb(u.x,u.y,target.x,target.y)>9)return{x:enemyHq.x,y:enemyHq.y};
+  return {x:target.x,y:target.y};
  }
- return{x:S.hq[1-u.side].x,y:S.hq[1-u.side].y};
+ return{x:enemyHq.x,y:enemyHq.y};
 }
 export function nearest(u,list){
  let b=list[0],bd=1e9;
@@ -564,6 +598,9 @@ export async function aiBuild(){
 }
 export async function aiTurn(){
  await startTurn(1);updateHUD();
+ /* фокус-огонь: выбираем самого слабого бойца игрока */
+ const foes=S.units.filter(u=>u.side===0&&!u.dead).sort((a,b)=>a.hp-b.hp);
+ S.aiFocus=foes[0]||null;
  await aiBuy();
  await aiUpgrade();
  await aiBuild();

@@ -11,7 +11,7 @@ import {canBuildAt,tile,spawnTiles} from '../core/map.js';
 import {handleClick,actionTargets,cancelMode} from '../core/rules.js';
 import {updateInfo} from '../core/ui.js';
 
-const CW = 64, COLS = 12, ROWS = 8, VW = 768, VH = 512;
+const CW = 64, COLS = 14, ROWS = 10, VW = 896, VH = 640;
 
 /* ---------- атмосфера по картам ---------- */
 const ATMO = {

@@ -42,7 +42,7 @@ function spawnBurst(cx, cy, color){
 }
 const blobShadows=new Map();
 
-const COLSW = 12, ROWSW = 8;
+const COLSW = 14, ROWSW = 10;
 const BCX = (COLSW - 1) / 2, BCZ = (ROWSW - 1) / 2;
 const cellWX = x => x - BCX;
 const cellWZ = y => y - BCZ;
@@ -274,7 +274,7 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
 
   const small = window.innerWidth < 760;
   camElev = small ? 0.95 : 0.8;
-  camDist = small ? 13.2 : 12;
+  camDist = small ? 16.2 : 14.6;
   CAM.fov = small ? 56 : 52;
   CAM.updateProjectionMatrix();
   /* пылинки и солнечное свечение — атмосфера кадра */
@@ -643,9 +643,8 @@ export function makeUnit(u) {
   /* 3D-полоска здоровья (билборд) + значок уровня */
   const bar = new THREE.Group();
   const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.1),
-    new THREE.MeshBasicMaterial({ color: 0x0b1220, transparent: true, opacity: 0.85, depthTest: false }));
-  const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.065),
-    new THREE.MeshBasicMaterial({ color: 0x22c55e, depthTest: false }));
+    new THREE.MeshBasicMaterial({ color: 0x0b1220, transparent: true, opacity: 0.85, depthTest: false }));  const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.065),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 1, depthTest: false }));
   fill.position.z = 0.002;
   bg.renderOrder = 998; fill.renderOrder = 999;
   bar.add(bg, fill);
