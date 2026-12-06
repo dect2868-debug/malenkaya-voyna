@@ -8,6 +8,8 @@ export const MAT={
  river:{deco:'grass',ground:[['#4d8f57','#3f7a4a'],['#498a5c','#3d754b'],['#52915f','#447f4f']]},
  islands:{deco:'sand',ground:[['#cdb98a','#bda878'],['#c7b283','#b6a071'],['#d2be90','#c2ad7e']]},
  village:{deco:'grass',ground:[['#5d9a4e','#4f8644'],['#589351','#4b8046'],['#649f55','#548b49']]},
+ valley:{deco:'grass',ground:[['#4e8a56','#437848'],['#4a8552','#3f7344'],['#548f5b','#487d4e']]},
+ labyrinth:{deco:'dry',ground:[['#8f8a80','#7c776e'],['#89847a','#767168'],['#959087','#817c73']]},
  arena:{deco:'dry',ground:[['#9d8757','#8a744b'],['#978154','#846f47'],['#a38d5d','#8f7a52']]},
  artillery:{deco:'ash',ground:[['#8d8477','#7a7266'],['#878075','#746d63'],['#948b7d','#817869']]}};
 export function texSpeck(c,x,y,n){                    /* мелкая крапинка грунта */

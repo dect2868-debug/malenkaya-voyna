@@ -15,6 +15,31 @@ const OVX=document.getElementById('cv').getContext('2d');   /* слой HUD (т�
 const badgeCache=new Map(), popupCache=new Map(), popupSprites=new Map();
 let barRoot=null, selMarker=null, dust=null, sunGlow=null, shadowTex=null, glowTex=null;
 let sunLight=null, hemiLight=null;
+const bursts=[];
+/* мягкое свечение (аддитивный спрайт) */
+function addGlow(parent, color, size, x, y, z){
+ const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTexture(), color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .8
+ }));
+ sp.scale.set(size, size, 1);
+ sp.position.set(x || 0, y || 0, z || 0);
+ parent.add(sp);
+ return sp;
+}
+/* взрыв при попадании */
+function spawnBurst(cx, cy, color){
+ const wx = cx - BCX, wz = cy - BCZ;
+ for (let i = 0; i < 12; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+   map: glowTexture(), color: new THREE.Color(color), transparent: true,
+   blending: THREE.AdditiveBlending, depthTest: false, opacity: .95
+  }));
+  sp.scale.setScalar(0.12 + Math.random() * 0.15);
+  sp.position.set(wx, terrH(wx, wz) + 0.32 + Math.random() * 0.28, wz);
+  fxRoot.add(sp);
+  bursts.push({ sp, vx: (Math.random() - .5) * 2.4, vy: .9 + Math.random() * 1.7, vz: (Math.random() - .5) * 2.4, t: 0 });
+ }
+}
 const blobShadows=new Map();
 
 const COLSW = 12, ROWSW = 8;
@@ -41,6 +66,8 @@ const ATMO3D = {
  artillery: { fog: 0x160d08, light: 0xffc08a, dust: 0xff9a3c, amb: 0xffb877 },
  pass: { fog: 0x0b1220, light: 0xe4f0ff, dust: 0xcfe4ff, amb: 0xbfd6ff },
  fortress: { fog: 0x0d0a14, light: 0xdfe6ff, dust: 0x9aa4b8, amb: 0xc9c4e8 },
+ valley: { fog: 0x16241c, light: 0xfff2d0, dust: 0xdfe9ff, amb: 0xd8ecff },
+ labyrinth: { fog: 0x14120f, light: 0xffe6c0, dust: 0xd9c9a8, amb: 0xdcd4c2 },
  village: { fog: 0x060a18, light: 0xffd9a0, dust: 0xffe08a, amb: 0x9fb0d8 }
 };
 
@@ -119,9 +146,21 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
     new THREE.SphereGeometry(70, 32, 20),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false,
-      uniforms: { top: { value: new THREE.Color(0x0a1224) }, mid: { value: new THREE.Color(0x2b4a6e) }, bot: { value: new THREE.Color(0x4a6a8c) } },
+      uniforms: {
+        top: { value: new THREE.Color(0x0a1224) }, mid: { value: new THREE.Color(0x2b4a6e) }, bot: { value: new THREE.Color(0x4a6a8c) },
+        sunDir: { value: new THREE.Vector3(-11, 13, -14).normalize() }
+      },
       vertexShader: 'varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader: 'uniform vec3 top;uniform vec3 mid;uniform vec3 bot;varying vec3 vP;void main(){float h=normalize(vP).y*0.5+0.5;vec3 c=mix(bot,mid,smoothstep(0.30,0.52,h));c=mix(c,top,smoothstep(0.52,0.95,h));gl_FragColor=vec4(c,1.0);}'
+      fragmentShader: `uniform vec3 top;uniform vec3 mid;uniform vec3 bot;uniform vec3 sunDir;varying vec3 vP;
+       void main(){
+        float h=normalize(vP).y*0.5+0.5;
+        vec3 c=mix(bot,mid,smoothstep(0.30,0.52,h));
+        c=mix(c,top,smoothstep(0.52,0.95,h));
+        float d=max(0.0,dot(normalize(vP),normalize(sunDir)));
+        c+=vec3(1.0,0.88,0.62)*pow(d,340.0)*2.2;      /* диск солнца */
+        c+=vec3(1.0,0.72,0.42)*pow(d,10.0)*0.18;      /* ореол */
+        gl_FragColor=vec4(c,1.0);
+       }`
     })
   );
   SCENE.add(sky);
@@ -174,6 +213,17 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
   skirt.position.y = -0.22;
   skirt.receiveShadow = true;
   SCENE.add(skirt);
+
+  /* «диорама»: каменное основание под полем — сцена стоит как макет */
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(COLSW + 0.7, 0.7, ROWSW + 0.7),
+    M(0x4a443c, { roughness: 1, flatShading: true }));
+  plinth.position.y = -0.45;
+  plinth.receiveShadow = true;
+  SCENE.add(plinth);
+  const plinth2 = new THREE.Mesh(new THREE.BoxGeometry(COLSW + 1.1, 0.22, ROWSW + 1.1),
+    M(0x3b362f, { roughness: 1 }));
+  plinth2.position.y = -0.82;
+  SCENE.add(plinth2);
 
   pickPlane = new THREE.Mesh(new THREE.PlaneGeometry(COLSW, ROWSW).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ visible: false }));
@@ -356,6 +406,7 @@ export function makeHQ(x, y, t) {
   const pole = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 6), M(0x374151), 0, 0.92, 0);
   const flag = mesh(new THREE.BoxGeometry(0.18, 0.1, 0.012), M(SIDES[t.owner].color), 0.09, 1.0, 0);
   const lamp = mesh(new THREE.SphereGeometry(0.035, 8, 6), M(0xffe9a8, { emissive: 0x8a5a00, emissiveIntensity: 0.9 }), 0, 0.32, 0.29);
+  addGlow(g, 0xffd9a0, 0.34, 0, 0.32, 0.29);
   g.add(base, keep, keepRoof, gate, arch, pole, flag, lamp);
   return g;
 }
@@ -414,6 +465,7 @@ function makeBuild(b) {
     const c = mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.56, 12), M(0xb0bac6), 0, 0.28, 0);
     const r = mesh(new THREE.ConeGeometry(0.26, 0.24, 12), M(0x4b5563), 0, 0.66, 0);
     const s = mesh(new THREE.BoxGeometry(0.04, 0.12, 0.04), M(0x111827), 0, 0.3, 0.19);
+    addGlow(g, 0xffcf7a, 0.3, 0, 0.34, 0.2);
     g.add(c, r, s);
   } else if (b.bType === 'sawmill') {
     /* лесопилка: сарай, пила, брёвна */
@@ -519,6 +571,7 @@ export function makeUnit(u) {
     const cross = mesh(new THREE.BoxGeometry(0.05, 0.11, 0.02), M(0x22c55e), 0, 0.28, 0.17);
     const staff = mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.46, 6), M(0x8a5a2b), 0.21, 0.28, 0);
     const orb = mesh(new THREE.SphereGeometry(0.06, 10, 8), M(0x4ade80, { emissive: 0x14532d, emissiveIntensity: 0.9 }), 0.21, 0.53, 0);
+    addGlow(g, 0x4ade80, 0.34, 0.21, 0.53, 0);
     g.add(robe, hood, cross, staff, orb);
   } else if (u.type === 'ballista') {
     /* баллиста: станок, лук и вагон */
@@ -539,6 +592,7 @@ export function makeUnit(u) {
     const brim = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 12), M(col), 0, 0.5, 0);
     const staff = mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.48, 6), M(0x7c4a1e), 0.21, 0.3, 0);
     const orb = mesh(new THREE.SphereGeometry(0.065, 10, 8), M(0xfb923c, { emissive: 0x9a3412, emissiveIntensity: 1.1 }), 0.21, 0.56, 0);
+    addGlow(g, 0xff9a3c, 0.38, 0.21, 0.56, 0);
     g.add(robe, hat, brim, staff, orb);
   }
   const ring = mesh(new THREE.TorusGeometry(0.21, 0.028, 8, 20).rotateX(Math.PI / 2), M(0x1f2937, { roughness: 0.9 }), 0, 0.02, 0);
@@ -589,7 +643,7 @@ export function rebuildWorld() {
     const g = new THREE.Group();
     g.position.set(cellWX(x), terrH(cellWX(x), cellWZ(y)), cellWZ(y));
     if (t.t === 'forest') g.add(makeTrees(x, y));
-    else if (t.t === 'mountain') g.add(makeMountain(x, y));
+    else if (t.t === 'mountain') { const mg = makeMountain(x, y); if (S.mapId === 'valley') mg.scale.setScalar(1.5); g.add(mg); }
     else if (t.t === 'village') g.add(makeVillage(x, y, t));
     else if (t.t === 'hq') g.add(makeHQ(x, y, t));
     else if (t.t === 'barricade') g.add(makeBarricade(x, y));
@@ -727,6 +781,18 @@ export function frame() {
       dust.geometry.attributes.position.needsUpdate = true;
     }
     selRing && (selRing.scale.setScalar(1 + Math.sin(now / 180) * 0.07));
+    /* частицы попаданий */
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const b = bursts[i];
+      b.t += dt;
+      b.sp.position.x += b.vx * dt;
+      b.sp.position.y += b.vy * dt;
+      b.sp.position.z += b.vz * dt;
+      b.vy -= 3.4 * dt;
+      b.sp.material.opacity = Math.max(0, 1 - b.t * 2.4);
+      if (b.t > 0.5) { fxRoot.remove(b.sp); b.sp.material.dispose(); bursts.splice(i, 1); }
+    }
     syncPopups(now);
   }
   R.render(SCENE, CAM);
@@ -828,6 +894,7 @@ function syncPopups(now) {
     const wx = p.x - BCX, wz = p.y - BCZ;
     s.position.set(wx, terrH(wx, wz) + 0.85 + k * 0.85, wz);
     s.material.opacity = Math.max(0, 1 - k * k);
+    if (!p.fxDone && String(p.text).charAt(0) === '−') { p.fxDone = true; spawnBurst(p.x, p.y, p.color || 0xffffff); }
   }
   for (const [p, s] of popupSprites) if (!alive.has(p)) { fxRoot.remove(s); popupSprites.delete(p); }
 }

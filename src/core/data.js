@@ -60,10 +60,28 @@ export const MAPS={
   '..X..X......',
   '....X...X...',
   '...X.V.X.F..',
-  '..F...X....V',
+  '.....X....V.',
   '.V.B.....X..',
   '......F.....',
   '..M.......M.']},
+ valley:{name:'Долина',icon:'🏞️',desc:'ущелье между хребтами, деревни внизу',rows:[
+  'M.M.....M.M.',
+  '.M.M...M.M..',
+  '..M.M.M.M...',
+  '....M.M....V',
+  '..V.M.M..V..',
+  '.M..M...M..V',
+  '..M.....M...',
+  '.B........H.']},
+ labyrinth:{name:'Лабиринт',icon:'🧱',desc:'коридоры из баррикад — пробивайся силой',rows:[
+  'B.XX.XX.XX.H',
+  '..X..F..X...',
+  '..X..F..X...',
+  '............',
+  '..X..X..X...',
+  '..X..F..X...',
+  '.V..V..V..V.',
+  '............']},
  village:{name:'Защита деревни',icon:'🛡️',desc:'оборона: враг идёт волнами',rows:[
   '..M.......H.',
   '.F..M..F....',
@@ -117,7 +135,9 @@ export const LEVELS=[
  {id:9,map:'pass',diff:'hard',goal:{type:'build',n:5},par:18,name:'Перевал',desc:'Постройте 5 укреплений'},
  {id:10,map:'fortress',diff:'hard',goal:{type:'destroy'},par:18,name:'Крепость',desc:'Прорвитесь за стены'},
  {id:11,map:'classic',diff:'hard',goal:{type:'gold',n:900},par:20,name:'Жила столицы',desc:'Соберите 900 золота'},
- {id:12,map:'fortress',diff:'legend',goal:{type:'destroy'},par:20,name:'Легенда',desc:'Финальное испытание'}];
+ {id:12,map:'fortress',diff:'legend',goal:{type:'destroy'},par:20,name:'Легенда',desc:'Финальное испытание'},
+ {id:13,map:'valley',diff:'normal',goal:{type:'build',n:4},par:16,name:'Долина',desc:'Укрепитесь в ущелье: 4 постройки'},
+ {id:14,map:'labyrinth',diff:'hard',goal:{type:'destroy'},par:20,name:'Лабиринт',desc:'Пробивайтесь сквозь баррикады'}];
 export const DIRS=[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
 export const HQ_HP=200;
 export const MAXLVL=3;

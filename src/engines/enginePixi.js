@@ -22,6 +22,8 @@ const ATMO = {
  artillery: { grade: 0x3a1c0c, gradeA: .14, weather: 'embers', wcol: 0xff9a3c, wcount: 54, fog: 0x160d08, light: 0xffc08a },
  pass: { grade: 0x1e2f4a, gradeA: .12, weather: 'wind', wcol: 0xcfe4ff, wcount: 40, fog: 0x0b1220, light: 0xe4f0ff },
  fortress: { grade: 0x241c34, gradeA: .15, weather: 'smoke', wcol: 0x9aa4b8, wcount: 42, fog: 0x0d0a14, light: 0xdfe6ff },
+ valley: { grade: 0x1a3a2a, gradeA: .10, weather: 'leaves', wcol: 0x9be36a, wcount: 50, fog: 0x16241c, light: 0xfff2d0 },
+ labyrinth: { grade: 0x3a352c, gradeA: .13, weather: 'dust', wcol: 0xd9c9a8, wcount: 60, fog: 0x14120f, light: 0xffe6c0 },
  village: { grade: 0x101c3e, gradeA: .22, weather: 'flies', wcol: 0xffe08a, wcount: 34, fog: 0x060a18, light: 0xffd9a0 }
 };
 
