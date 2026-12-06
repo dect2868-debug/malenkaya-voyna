@@ -8,11 +8,79 @@ import {buy,buildMode,cancelMode,endTurn,newGame,playerUpgrade,select,handleClic
 export let selMap='classic',selMode='classic',selTab='levels';
 /* ===== ВКЛАДКИ МЕНЮ И КАМПАНИЯ УРОВНЕЙ ===== */
 export function applyTab(){
- const lv=$('mLevels'),fr=$('mFree');
+ const lv=$('mLevels'),fr=$('mFree'),inf=$('mInfo');
  if(lv)lv.hidden=selTab!=='levels';
  if(fr)fr.hidden=selTab!=='free';
+ if(inf)inf.hidden=selTab!=='info';
  document.querySelectorAll('.tabBtn').forEach(x=>x.classList.toggle('active',x.dataset.tab===selTab));
  if(selTab==='levels')renderLevels();
+ if(selTab==='info')renderInfo();
+}
+
+/* ===== СПРАВКА: вся информация по игре (генерируется из данных) ===== */
+const BUILD_INFO={
+ farm:'+3 золота за уровень каждый ход',
+ wall:'непроходимая преграда с HP 120',
+ tower:'стреляет в радиусе 2, +1 золота за уровень',
+ market:'+(2 + ваши деревни) золота за уровень',
+ sawmill:'+2 золота за каждую вашу деревню за уровень',
+ warehouse:'+1 золото за каждого вашего юнита за уровень',
+ mine:'+5 золота за уровень каждый ход',
+ arsenal:'+7 к атаке всех ваших юнитов за уровень'
+};
+const UNIT_SPEC={
+ warrior:'ближний бой, дёшево и надёжно',
+ archer:'стреляет с 2 клеток',
+ knight:'быстрый и сильный, но дорогой',
+ healer:'лечит союзников рядом',
+ mage:'огненный шар по площади',
+ ballista:'бьёт с 3 клеток по площади'
+};
+export function renderInfo(){
+ const box=$('mInfo');
+ if(!box)return;
+ const unitRows=Object.entries(TYPES).map(([k,u])=>
+  '<tr><td class="ic">'+u.icon+'</td><td><b>'+u.name+'</b><span>'+u.desc+'</span></td>'+
+  '<td class="n">'+u.cost+'</td><td class="n">'+u.hp+'</td><td class="n">'+u.atk+'</td>'+
+  '<td class="n">'+u.range+'</td><td class="n">'+u.move+'</td><td>'+(UNIT_SPEC[k]||'')+'</td></tr>').join('');
+ const buildRows=Object.entries(BUILDS).map(([k,b])=>
+  '<tr><td class="ic">'+b.icon+'</td><td><b>'+b.name+'</b><span>'+b.desc+'</span></td>'+
+  '<td class="n">'+b.cost+'</td><td class="n">'+b.hp+'</td><td>'+(BUILD_INFO[k]||'')+'</td></tr>').join('');
+ const mapCards=Object.entries(MAPS).map(([k,m])=>
+  '<div class="icard"><b>'+m.icon+' '+m.name+'</b><span>'+m.desc+'</span></div>').join('');
+ const diffCards=Object.entries(DIFF).map(([k,d])=>
+  '<div class="icard"><b>'+d.name+'</b><span>'+d.desc+'</span></div>').join('');
+ box.innerHTML=
+  '<section><h4><span>🎯</span>Цель и победа</h4>'+
+  '<p>В обычной кампании нужно <b>разрушить штаб врага</b> (200 HP). В режиме <b>«Оборона деревни»</b> выдержите 10 ходов и не дайте врагу захватить все деревни.</p>'+
+  '<ul><li>У каждого уровня кампании своя цель: штаб врага, выстоять N ходов, построить N построек, накопить N золота или выставить N юнитов.</li>'+
+  '<li>За цель дают <b>звёзды</b>: 3 — быстро и без потерь, 2 — обычно, 1 — с трудом.</li>'+
+  '<li>Прогресс кампании сохраняется в браузере, следующий уровень открывается после предыдущего.</li>'+
+  '<li>Юниты и постройки улучшаются до <b>ур. 3</b>: +35% атаки и HP за уровень, цена = базовая × 0.7 × уровень. ИИ тоже улучшает и строит.</li></ul></section>'+
+  '<section><h4><span>⌨️</span>Управление</h4><ul>'+
+  '<li><span class="kbd">1</span>…<span class="kbd">6</span> — нанять юнита</li>'+
+  '<li><span class="kbd">F</span> <span class="kbd">W</span> <span class="kbd">T</span> <span class="kbd">M</span> — ферма, стена, башня, рынок</li>'+
+  '<li><span class="kbd">S</span> <span class="kbd">A</span> <span class="kbd">D</span> <span class="kbd">R</span> — лесопилка, арсенал, склад, рудник</li>'+
+  '<li><span class="kbd">E</span> — завершить ход · <span class="kbd">Esc</span> / ПКМ — отмена</li>'+
+  '<li>Клик или тап — выбор, движение, атака, захват деревни</li>'+
+  '<li>В 3D: правая кнопка мыши — поворот камеры, колесо — зум, двойной клик — сброс вида</li>'+
+  '<li>На телефоне: нижняя панель с кнопкой «Ход» и ✕ для отмены</li></ul></section>'+
+  '<section><h4><span>🧑‍⚔️</span>Юниты</h4><table><tr><th></th><th>Юнит</th><th>Цена</th><th>HP</th><th>Атака</th><th>Дальн.</th><th>Шаг</th><th>Особенность</th></tr>'+unitRows+'</table></section>'+
+  '<section><h4><span>🏗</span>Постройки</h4><table><tr><th></th><th>Постройка</th><th>Цена</th><th>HP</th><th>Эффект</th></tr>'+buildRows+'</table></section>'+
+  '<section><h4><span>🗺</span>Карты ('+Object.keys(MAPS).length+')</h4><div class="cards">'+mapCards+'</div></section>'+
+  '<section><h4><span>🎚</span>Сложности</h4><div class="cards">'+diffCards+'</div></section>'+
+  '<section><h4><span>🌍</span>Местность и движение</h4><ul>'+
+  '<li><b>Лес</b> — +30% защиты, вход стоит 2 очка движения</li>'+
+  '<li><b>Горы</b> и <b>река</b> — непроходимы, на реке есть мосты</li>'+
+  '<li><b>Деревни</b> — +2 золота владельцу, захватываются простым входом</li>'+
+  '<li><b>Баррикады</b> — разрушаемые преграды с 60 HP</li>'+
+  '<li>Шаг ограничен: по прямой — 1 очко, <b>по диагонали — 2</b>, лес — 2. Никто не пронесётся через всю карту</li></ul></section>'+
+  '<section><h4><span>💰</span>Экономика</h4><ul>'+
+  '<li>Базовый доход — <b>5 золота</b> за ход, захваченная деревня добавляет ещё 2</li>'+
+  '<li>Улучшайте фермы и рынки: каждый уровень добавляет золото каждый ход</li>'+
+  '<li>Лесопилка растёт от захваченных деревень, склад — от числа ваших юнитов, рудник даёт стабильные 5 золота</li>'+
+  '<li>Арсенал даёт всем вашим бойцам <b>+7 к атаке</b> за уровень</li>'+
+  '<li>Башни не только бьют по врагам, но и приносят золото</li></ul></section>';
 }
 export function updateMenuStats(){
  const prog=loadProgress();
