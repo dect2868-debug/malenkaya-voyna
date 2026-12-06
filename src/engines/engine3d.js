@@ -692,7 +692,7 @@ export function bindInput() {
     const c = cellXY3D(e);
     if (!inB(c.x, c.y)) { if (hover) { setHover(null); updateInfo(); } return; }
     const changed = !hover || hover.x !== c.x || hover.y !== c.y;
-    hover = c;
+    setHover(c);
     if (changed) updateInfo();
   });
   window.addEventListener('pointerup', () => { dragCam = false; });
