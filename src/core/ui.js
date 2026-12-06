@@ -80,10 +80,43 @@ export function renderInfo(){
   '<li>Улучшайте фермы и рынки: каждый уровень добавляет золото каждый ход</li>'+
   '<li>Лесопилка растёт от захваченных деревень, склад — от числа ваших юнитов, рудник даёт стабильные 5 золота</li>'+
   '<li>Арсенал даёт всем вашим бойцам <b>+7 к атаке</b> за уровень</li>'+
-  '<li>Башни не только бьют по врагам, но и приносят золото</li></ul></section>';
+  '<li>Башни не только бьют по врагам, но и приносят золото</li></ul></section>'+
+  '<section><h4><span>🎨</span>Движки и атмосфера</h4><ul>'+
+  '<li><b>Three.js 3D</b> — объёмная сцена, свет, мягкие тени, небо и пыль в воздухе</li>'+
+  '<li><b>PixiJS 2D</b> — быстрый WebGL-рендер с погодой и цветокоррекцией</li>'+
+  '<li><b>Canvas 2D</b> — самый лёгкий вариант для слабых устройств</li>'+
+  '<li>Движок переключается в меню и запоминается в браузере</li>'+
+  '<li>Атмосфера меняется от карты к карте: цвет тумана и света, погода (листья, дождь, пыль, угольки, ветер, дым, светлячки) и тонировка</li>'+
+  '</ul></section>';
 }
-export function updateMenuStats(){
- const prog=loadProgress();
+/* ===== ПЕРЕКЛЮЧАТЕЛЬ ДВИЖКА ===== */
+const ENGINE_LIST=[
+ {key:'three',icon:'🧊',name:'Three.js 3D',hint:'объёмная сцена, тени, свет'},
+ {key:'pixi',icon:'🎨',name:'PixiJS 2D',hint:'WebGL 2D с погодой и цветокоррекцией'},
+ {key:'canvas',icon:'🖌',name:'Canvas 2D',hint:'лёгкий запасной вариант'}
+];
+export function renderEngineSwitch(){
+ const foot=$('mFoot');
+ if(!foot||document.getElementById('mEngines'))return;
+ let cur='three';
+ try{cur=localStorage.getItem('mw_engine')||'three';}catch(e){}
+ const box=document.createElement('div');
+ box.id='mEngines';
+ box.style.cssText='display:flex;gap:6px;margin:10px 0 2px;flex-wrap:wrap';
+ for(const e of ENGINE_LIST){
+  const b=document.createElement('button');
+  b.className='engBtn'+(cur===e.key?' active':'');
+  b.title=e.hint;
+  b.innerHTML='<em>'+e.icon+'</em><b>'+e.name+'</b>';
+  b.addEventListener('click',()=>{
+   try{localStorage.setItem('mw_engine',e.key);}catch(err){}
+   location.search='?engine='+e.key;
+  });
+  box.appendChild(b);
+ }
+ foot.parentNode.insertBefore(box,foot);
+}
+export function updateMenuStats(){ const prog=loadProgress();
  const done=LEVELS.filter(l=>prog[l.id]&&prog[l.id].done).length;
  const stars=LEVELS.reduce((n,l)=>n+(prog[l.id]?prog[l.id].stars:0),0);
  const a=$('mStatLevels'),b=$('mStatStars'),c=$('mStatMaps');
@@ -148,6 +181,7 @@ export function showMenu(){
  if(S&&S.mode)selMode=S.mode;
  applyModeUI();
  applyTab();
+ renderEngineSwitch();
  if(S)r.textContent='Продолжить — ход '+S.turnNo+' ('+(DIFF[S.diff]?DIFF[S.diff].name:'')+' · '+(MAPS[S.mapId]?MAPS[S.mapId].name:'')+' · '+(MODE_NAME[S.mode]||'')+')';
 }
 /* ===== HUD ===== */

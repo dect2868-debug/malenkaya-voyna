@@ -14,6 +14,7 @@ import {updateInfo} from '../core/ui.js';
 const OVX=document.getElementById('cv').getContext('2d');   /* слой HUD (только для 2D-движка) */
 const badgeCache=new Map(), popupCache=new Map(), popupSprites=new Map();
 let barRoot=null, selMarker=null, dust=null, sunGlow=null, shadowTex=null, glowTex=null;
+let sunLight=null, hemiLight=null;
 const blobShadows=new Map();
 
 const COLSW = 12, ROWSW = 8;
@@ -30,6 +31,18 @@ let selRing = null, hoverMesh = null, cv3 = null;
 let camAz = 0, camElev = 0.62, camDist = 13.4, camInit = false;
 const camTarget = new THREE.Vector3(0, 0, -0.7);
 let lastT = performance.now(), bldSig = '', dragCam = false, lastPX = 0;
+
+/* ---------- атмосфера по картам ---------- */
+const ATMO3D = {
+ classic: { fog: 0x0d1622, light: 0xfff0d6, dust: 0xdfe9ff, amb: 0xcfe3ff },
+ river: { fog: 0x0a1626, light: 0xdfe9ff, dust: 0x9fd0ff, amb: 0xbcd8ff },
+ islands: { fog: 0x08161f, light: 0xe8fbff, dust: 0xbdf0ff, amb: 0xc8f0ff },
+ arena: { fog: 0x1a1410, light: 0xffd9a0, dust: 0xd9b98a, amb: 0xffd9a0 },
+ artillery: { fog: 0x160d08, light: 0xffc08a, dust: 0xff9a3c, amb: 0xffb877 },
+ pass: { fog: 0x0b1220, light: 0xe4f0ff, dust: 0xcfe4ff, amb: 0xbfd6ff },
+ fortress: { fog: 0x0d0a14, light: 0xdfe6ff, dust: 0x9aa4b8, amb: 0xc9c4e8 },
+ village: { fog: 0x060a18, light: 0xffd9a0, dust: 0xffe08a, amb: 0x9fb0d8 }
+};
 
 export function M(color, o) { return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.78, metalness: 0.04 }, o || {})); }
 export function mesh(g, m, x, y, z) { const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = true; return o; }
@@ -117,7 +130,9 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
   RAY = new THREE.Raycaster();
 
   SCENE.add(new THREE.HemisphereLight(0xcfe3ff, 0x2c3b26, 0.95));
+  hemiLight = SCENE.children[SCENE.children.length - 1];
   const sun = new THREE.DirectionalLight(0xfff0d2, 1.6);
+  sunLight = sun;
   sun.position.set(-7, 13, 8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -194,7 +209,6 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
 
   bindInput();
   rebuildWorld();
-  addEngineButton(true);
   window.MW3D = {                       /* маленький API для тестов/отладки */
     proj: (wx, wy, wz) => project(wx, wy, wz),
     cellPos: (x, y) => { const wx = cellWX(x), wz = cellWZ(y); return { wx, wz, y: terrH(wx, wz) }; },
@@ -556,6 +570,13 @@ export function makeUnit(u) {
 /* ---------- сборка мира ---------- */
 export function rebuildWorld() {
   if (!SCENE || !S || !S.map) return;
+  /* атмосфера карты: цвет тумана, света и пыли */
+  const atmo = ATMO3D[S.mapId] || ATMO3D.classic;
+  if (SCENE.fog) SCENE.fog.color.setHex(atmo.fog);
+  if (SCENE.background) SCENE.background.setHex(atmo.fog);
+  if (sunLight) sunLight.color.setHex(atmo.light);
+  if (hemiLight) hemiLight.color.setHex(atmo.amb);
+  if (dust) dust.material.color.setHex(atmo.dust);
   const tex = buildGroundTexture();
   if (groundMesh.material.map) groundMesh.material.map.dispose();
   groundMesh.material.map = tex;
