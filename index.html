@@ -18,26 +18,38 @@
   <div id="menuCard">
     <div id="mTitle">⚔️ Маленькая война</div>
     <div id="mSub">пошаговая стратегия · 5 карт · 3 режима · маг · рынок</div>
-    <div id="mModeLbl">Режим игры</div>
+    <div id="mHero">
+      <div id="mHeroBadge">⚔️</div>
+      <div id="mHeroText">
+        <div id="mHeroTitle">Маленькая война</div>
+        <div id="mHeroSub">пошаговая стратегия в стиле Tower Defense</div>
+      </div>
+      <div id="mStats">
+        <span><b id="mStatLevels">0/12</b>уровней</span>
+        <span><b id="mStatStars">0/36</b>звёзд</span>
+        <span><b id="mStatMaps">8</b>карт</span>
+      </div>
+    </div>
     <div id="mTabs">
       <button class="tabBtn active" data-tab="levels"><em>🎯</em>Кампания</button>
       <button class="tabBtn" data-tab="free"><em>🗺</em>Свободная игра</button>
     </div>
     <div id="mLevels" class="mPanel"></div>
     <div id="mFree" class="mPanel" hidden>
+    <div id="mModeLbl">Режим игры</div>
     <div id="mModes">
       <button class="modeBtn active" data-mode="classic"><em>🗺️</em><b>Классика</b><span>разрушить штаб врага</span></button>
       <button class="modeBtn" data-mode="defense"><em>🛡️</em><b>Оборона деревни</b><span>выстоять 10 ходов</span></button>
       <button class="modeBtn" data-mode="skirmish"><em>⚔️</em><b>Быстрый бой</b><span>арена, враг богаче</span></button>
     </div>
     <div id="mModeInfo" hidden></div>
+    </div>
     <div id="mRules">
       <div><i>🎯</i><b>Цель</b><span id="mGoalTxt">разрушить штаб противника (200 HP)</span></div>
       <div><i>🔮</i><b>Маг</b><span>бьёт по площади: цель и соседи</span></div>
-      <div><i>🏪</i><b>Рынок</b><span>+доход за каждую вашу деревню</span></div>
+      <div><i>🏪</i><b>Экономика</b><span>фермы, рынки, лесопилки и рудники</span></div>
       <div><i>🗼</i><b>Башни</b><span>стреляют по врагам и приносят золото</span></div>
       <div><i>🚧</i><b>Баррикады</b><span>преграды на карте с HP</span></div>
-      <div><i>🎯</i><b>Кампания</b><span>12 уровней со звёздами</span></div>
       <div><i>⭐</i><b>Улучшения</b><span>юниты и постройки до ур. 3</span></div>
     </div>
     <div id="mDiff">
@@ -56,7 +68,6 @@
       <button class="mapBtn" data-m="artillery"><em>🎯</em><b>Артелерия</b><span>воронки и редкие укрытия</span></button>
       <button class="mapBtn" data-m="pass"><em>⛰️</em><b>Перевал</b><span>горы и узкие проходы</span></button>
       <button class="mapBtn" data-m="fortress"><em>🏰</em><b>Крепость</b><span>стены и внутренний двор</span></button>
-    </div>
     </div>
     <button id="mResume" hidden>▶ Продолжить</button>
     <div id="mFoot">Совет: фермы и рынки — экономика · башни — защита · маг — массовый урон</div>

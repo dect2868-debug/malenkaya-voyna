@@ -13,7 +13,8 @@ import {handleClick,actionTargets,cancelMode} from '../core/rules.js';
 import {updateInfo} from '../core/ui.js';
 const OVX=document.getElementById('cv').getContext('2d');   /* слой HUD (только для 2D-движка) */
 const badgeCache=new Map(), popupCache=new Map(), popupSprites=new Map();
-let barRoot=null, selMarker=null;
+let barRoot=null, selMarker=null, dust=null, sunGlow=null, shadowTex=null, glowTex=null;
+const blobShadows=new Map();
 
 const COLSW = 12, ROWSW = 8;
 const BCX = (COLSW - 1) / 2, BCZ = (ROWSW - 1) / 2;
@@ -26,12 +27,52 @@ let propRoot, unitRoot, fxRoot, hiRoot;
 const unitObjs = new Map(), propObjs = new Map(), bldObjs = new Map();
 const hiPool = [], waterTiles = [];
 let selRing = null, hoverMesh = null, cv3 = null;
-let camAz = 0, camElev = 0.62, camDist = 13.4;
+let camAz = 0, camElev = 0.62, camDist = 13.4, camInit = false;
 const camTarget = new THREE.Vector3(0, 0, -0.7);
 let lastT = performance.now(), bldSig = '', dragCam = false, lastPX = 0;
 
 export function M(color, o) { return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.78, metalness: 0.04 }, o || {})); }
 export function mesh(g, m, x, y, z) { const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = true; return o; }
+
+/* ---------- текстуры: мягкая тень, свечение, пылинка ---------- */
+export function radialTexture(stops, size = 128) {
+ const c = document.createElement('canvas'); c.width = c.height = size;
+ const g = c.getContext('2d');
+ const gr = g.createRadialGradient(size / 2, size / 2, 1, size / 2, size / 2, size / 2);
+ for (const [o, col] of stops) gr.addColorStop(o, col);
+ g.fillStyle = gr; g.fillRect(0, 0, size, size);
+ const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+ return t;
+}
+export function shadowTexture() {
+ if (!shadowTex) shadowTex = radialTexture([[0, 'rgba(0,0,0,.62)'], [.55, 'rgba(0,0,0,.26)'], [1, 'rgba(0,0,0,0)']]);
+ return shadowTex;
+}
+export function glowTexture() {
+ if (!glowTex) glowTex = radialTexture([[0, 'rgba(255,255,255,1)'], [.22, 'rgba(255,214,150,.5)'], [1, 'rgba(255,180,90,0)']]);
+ return glowTex;
+}
+
+/* ---------- пылинки в воздухе ---------- */
+function makeDust() {
+ const N = 320;
+ const pos = new Float32Array(N * 3), spd = new Float32Array(N);
+ for (let i = 0; i < N; i++) {
+  pos[i * 3] = (Math.random() - 0.5) * 15;
+  pos[i * 3 + 1] = Math.random() * 3.4;
+  pos[i * 3 + 2] = (Math.random() - 0.5) * 11;
+  spd[i] = 0.03 + Math.random() * 0.1;
+ }
+ const g = new THREE.BufferGeometry();
+ g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+ const m = new THREE.PointsMaterial({
+  size: 0.09, map: radialTexture([[0, 'rgba(255,255,255,.95)'], [1, 'rgba(255,255,255,0)']], 64),
+  transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending
+ });
+ const p = new THREE.Points(g, m);
+ p.userData.spd = spd;
+ return p;
+}
 
 /* ---------- сцена ---------- */
 export function boot() {
@@ -138,6 +179,15 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
   camDist = small ? 13.2 : 12;
   CAM.fov = small ? 56 : 52;
   CAM.updateProjectionMatrix();
+  /* пылинки и солнечное свечение — атмосфера кадра */
+  dust = makeDust();
+  SCENE.add(dust);
+  sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+   map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5
+  }));
+  sunGlow.scale.set(11, 11, 1);
+  sunGlow.position.set(-11, 13, -14);
+  SCENE.add(sunGlow);
   updateCam();
   resize3D();
   window.addEventListener('resize', resize3D);
@@ -176,7 +226,9 @@ export function available(){
 
 export function updateCam() {
   const r = camDist, az = camAz, el = camElev;
-  CAM.position.set(Math.sin(az) * r * Math.cos(el), r * Math.sin(el), Math.cos(az) * r * Math.cos(el) + camTarget.z);
+  const tx = Math.sin(az) * r * Math.cos(el), ty = r * Math.sin(el), tz = Math.cos(az) * r * Math.cos(el) + camTarget.z;
+  if (!camInit) { CAM.position.set(tx, ty, tz); camInit = true; }
+  else CAM.position.lerp(new THREE.Vector3(tx, ty, tz), 0.16);   /* плавное движение камеры */
   CAM.lookAt(camTarget);
 }
 
@@ -212,14 +264,17 @@ export function buildGroundTexture() {
 export function makeTrees(x, y) {
   const g = new THREE.Group();
   const spots = [[0.22, 0.18, 1], [-0.24, -0.1, 0.82], [0.02, -0.3, 0.92]];
+  const greens = [0x1c5f31, 0x24693a, 0x17552b];
   spots.forEach((s, i) => {
     const h = hash(x * 7 + i * 3, y * 11 + i), h2 = hash(x + 5, y * 3 + i * 7);
     const sc = s[2] * (0.85 + h * 0.35);
+    const tint = greens[(i + (h2 > 0.5 ? 1 : 0)) % 3];
     const tr = mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.2, 7), M(0x6b4423), s[0], 0.1 * sc, s[1]);
-    const f1 = mesh(new THREE.ConeGeometry(0.2 * sc, 0.42 * sc, 9), M(0x1c5f31), s[0], 0.36 * sc, s[1]);
+    const f1 = mesh(new THREE.ConeGeometry(0.2 * sc, 0.42 * sc, 9), M(tint), s[0], 0.36 * sc, s[1]);
     const f2 = mesh(new THREE.ConeGeometry(0.15 * sc, 0.3 * sc, 9), M(0x2c8a45), s[0], 0.52 * sc, s[1]);
-    f1.rotation.y = h2 * 3; f2.rotation.y = h * 3;
-    g.add(tr, f1, f2);
+    const f3 = mesh(new THREE.ConeGeometry(0.1 * sc, 0.2 * sc, 8), M(0x3aa457), s[0], 0.66 * sc, s[1]);
+    f1.rotation.y = h2 * 3; f2.rotation.y = h * 3; f3.rotation.y = h2 * 5;
+    g.add(tr, f1, f2, f3);
   });
   return g;
 }
@@ -236,32 +291,58 @@ export function makeMountain(x, y) {
 export function makeVillage(x, y, t) {
   const g = new THREE.Group();
   const h = hash(x, y);
-  const wall = mesh(new THREE.BoxGeometry(0.44, 0.28, 0.36), M(0xf2e7c6), -0.06, 0.14, 0);
-  const roof = mesh(new THREE.ConeGeometry(0.33, 0.24, 4), M(0xb5472f), -0.06, 0.4, 0);
+  /* основной дом */
+  const wall = mesh(new THREE.BoxGeometry(0.4, 0.26, 0.32), M(0xf2e7c6), -0.08, 0.13, 0);
+  const roof = mesh(new THREE.ConeGeometry(0.29, 0.22, 4), M(0xb5472f), -0.08, 0.37, 0);
   roof.rotation.y = Math.PI / 4;
-  const barn = mesh(new THREE.BoxGeometry(0.22, 0.18, 0.2), M(0xa9713f), 0.27, 0.09, 0.12);
-  const br = mesh(new THREE.ConeGeometry(0.16, 0.12, 4), M(0x7c4a1e), 0.27, 0.24, 0.12);
-  br.rotation.y = Math.PI / 4;
+  const door = mesh(new THREE.BoxGeometry(0.08, 0.14, 0.02), M(0x7c4a1e), -0.08, 0.07, 0.17);
+  const win = mesh(new THREE.BoxGeometry(0.07, 0.07, 0.02), M(0x7dd3fc), -0.2, 0.17, 0.17);
+  /* второй дом поменьше */
+  const wall2 = mesh(new THREE.BoxGeometry(0.22, 0.18, 0.2), M(0xe8dcc0), 0.24, 0.09, 0.12);
+  const roof2 = mesh(new THREE.ConeGeometry(0.17, 0.14, 4), M(0x8f4a2f), 0.24, 0.25, 0.12);
+  roof2.rotation.y = Math.PI / 4;
+  /* колодец */
+  const well = mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.1, 10), M(0x9aa3ae), 0.02, 0.05, -0.2);
+  const wellRoof = mesh(new THREE.ConeGeometry(0.1, 0.08, 4), M(0x6b4423), 0.02, 0.19, -0.2);
+  wellRoof.rotation.y = Math.PI / 4;
+  /* забор */
+  const fence = mesh(new THREE.BoxGeometry(0.56, 0.04, 0.03), M(0x8b5a2b), 0, 0.06, 0.26);
+  const fence2 = mesh(new THREE.BoxGeometry(0.56, 0.04, 0.03), M(0x7c4a1e), 0, 0.06, -0.3);
+  /* флагшток */
   const pole = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6), M(0x374151), 0.3, 0.35, -0.16);
   const flag = mesh(new THREE.BoxGeometry(0.13, 0.08, 0.01), M(t.owner == null ? 0x9ca3af : SIDES[t.owner].color), 0.36, 0.46, -0.16);
-  g.add(wall, roof, barn, br, pole, flag);
+  g.add(wall, roof, door, win, wall2, roof2, well, wellRoof, fence, fence2, pole, flag);
   g.rotation.y = h * 0.6;
   return g;
 }
 export function makeHQ(x, y, t) {
   const g = new THREE.Group();
-  const base = mesh(new THREE.BoxGeometry(0.56, 0.26, 0.46), M(0xa8b3c0), 0, 0.13, 0);
-  const keep = mesh(new THREE.BoxGeometry(0.3, 0.3, 0.26), M(0xc0cad6), 0, 0.4, 0);
-  const roof = mesh(new THREE.ConeGeometry(0.2, 0.2, 4), M(0x4a5563), 0, 0.65, 0);
-  roof.rotation.y = Math.PI / 4;
-  const t1 = mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.42, 10), M(0xb3bdc9), -0.27, 0.21, -0.2);
-  const t2 = mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.42, 10), M(0xb3bdc9), 0.27, 0.21, -0.2);
-  const t3 = mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.42, 10), M(0xb3bdc9), -0.27, 0.21, 0.2);
-  const t4 = mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.42, 10), M(0xb3bdc9), 0.27, 0.21, 0.2);
-  const gate = mesh(new THREE.BoxGeometry(0.16, 0.16, 0.04), M(0x39414d), 0, 0.09, 0.24);
-  const pole = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6), M(0x374151), 0, 0.78, 0);
-  const flag = mesh(new THREE.BoxGeometry(0.16, 0.09, 0.01), M(SIDES[t.owner].color), 0.08, 0.87, 0);
-  g.add(base, keep, roof, t1, t2, t3, t4, gate, pole, flag);
+  const stone = M(0xa8b3c0), stoneD = M(0x8d99a6), roof = M(0x4a5563);
+  const base = mesh(new THREE.BoxGeometry(0.66, 0.3, 0.54), stone, 0, 0.15, 0);
+  const keep = mesh(new THREE.BoxGeometry(0.34, 0.34, 0.3), stoneD, 0, 0.46, 0);
+  const keepRoof = mesh(new THREE.ConeGeometry(0.24, 0.24, 4), roof, 0, 0.74, 0);
+  keepRoof.rotation.y = Math.PI / 4;
+  /* угловые башни с конусными крышами */
+  const towers = [[-0.3, -0.24], [0.3, -0.24], [-0.3, 0.24], [0.3, 0.24]];
+  for (const [tx, tz] of towers) {
+    const t1 = mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.46, 12), stone, tx, 0.23, tz);
+    const t2 = mesh(new THREE.ConeGeometry(0.1, 0.14, 12), roof, tx, 0.53, tz);
+    g.add(t1, t2);
+  }
+  /* зубцы стены */
+  for (let i = 0; i < 5; i++) {
+    const cren = mesh(new THREE.BoxGeometry(0.07, 0.06, 0.07), stoneD, -0.28 + i * 0.14, 0.33, -0.26);
+    g.add(cren);
+  }
+  /* ворота */
+  const gate = mesh(new THREE.BoxGeometry(0.18, 0.18, 0.05), M(0x39414d), 0, 0.09, 0.28);
+  const arch = mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 12, 1, false, 0, Math.PI), stoneD, 0, 0.18, 0.28);
+  arch.rotation.x = Math.PI / 2;
+  /* знамёна */
+  const pole = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 6), M(0x374151), 0, 0.92, 0);
+  const flag = mesh(new THREE.BoxGeometry(0.18, 0.1, 0.012), M(SIDES[t.owner].color), 0.09, 1.0, 0);
+  const lamp = mesh(new THREE.SphereGeometry(0.035, 8, 6), M(0xffe9a8, { emissive: 0x8a5a00, emissiveIntensity: 0.9 }), 0, 0.32, 0.29);
+  g.add(base, keep, keepRoof, gate, arch, pole, flag, lamp);
   return g;
 }
 export function makeBarricade(x, y) {
@@ -274,7 +355,21 @@ export function makeBarricade(x, y) {
   }
   return g;
 }
-export function makeWreck(x, y) {
+export function makeRocks(x, y) {
+  /* валуны на равнине — детализация ландшафта */
+  const g = new THREE.Group();
+  const h = hash(x * 3, y * 5);
+  const n = 1 + Math.floor(h * 3);
+  for (let i = 0; i < n; i++) {
+   const s = 0.05 + hash(x + i * 7, y + i * 3) * 0.09;
+   const r = mesh(new THREE.IcosahedronGeometry(s, 0), M(0x8b8f96, { flatShading: true, roughness: 0.95 }),
+     (hash(x + i, y) - 0.5) * 0.6, s * 0.5, (hash(y + i, x) - 0.5) * 0.6);
+   r.rotation.set(h * 3, h * 5, h * 2);
+   g.add(r);
+  }
+  return g;
+}
+function makeWreck(x, y) {
   /* разбитое орудие: ствол и колесо — только для карты «Артелерия» */
   const g = new THREE.Group();
   const h = hash(x, y);
@@ -435,6 +530,12 @@ export function makeUnit(u) {
   const ring = mesh(new THREE.TorusGeometry(0.21, 0.028, 8, 20).rotateX(Math.PI / 2), M(0x1f2937, { roughness: 0.9 }), 0, 0.02, 0);
   ring.castShadow = false;
   g.add(ring);
+  /* мягкая контактная тень под фигурой */
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.66).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: 0.7 }));
+  blob.position.y = 0.012;
+  blob.renderOrder = 1;
+  g.add(blob);
   /* 3D-полоска здоровья (билборд) + значок уровня */
   const bar = new THREE.Group();
   const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.1),
@@ -472,14 +573,17 @@ export function rebuildWorld() {
     else if (t.t === 'hq') g.add(makeHQ(x, y, t));
     else if (t.t === 'barricade') g.add(makeBarricade(x, y));
     else if (t.t === 'water') {
-      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.99, 0.99).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: 0x2f6fd0, transparent: true, opacity: 0.88, roughness: 0.12, metalness: 0.35 }));
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(0.99, 0.99, 6, 6).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x2f6fd0, transparent: true, opacity: 0.9, roughness: 0.1, metalness: 0.4 }));
       w.position.y = -0.03;
       w.userData.ph = hash(x, y);
+      w.userData.base = Float32Array.from(w.geometry.attributes.position.array);
       g.add(w);
       waterTiles.push(w);
     } else if (S.mapId === 'artillery' && t.t === 'plain' && hash(x * 5, y * 3) > 0.72) {
       g.add(makeWreck(x, y));
+    } else if (t.t === 'plain' && hash(x * 3 + 7, y * 5 + 2) > 0.86) {
+      g.add(makeRocks(x, y));
     }
     propRoot.add(g);
     propObjs.set(x + ',' + y, g);
@@ -584,7 +688,23 @@ export function frame() {
     syncBuildings();
     syncHQ();
     syncHighlights();
-    waterTiles.forEach((w, i) => { w.position.y = -0.03 + Math.sin(t * 1.6 + w.userData.ph * 6) * 0.012; });
+    waterTiles.forEach((w) => {
+      const ph = w.userData.ph * 6, arr = w.geometry.attributes.position.array, base = w.userData.base;
+      for (let k = 0; k < arr.length; k += 3) {
+        arr[k + 1] = base[k + 1] + Math.sin(t * 2.1 + ph + base[k] * 7) * 0.014 + Math.cos(t * 1.7 + ph + base[k + 2] * 6) * 0.009;
+      }
+      w.geometry.attributes.position.needsUpdate = true;
+      w.geometry.computeVertexNormals();
+    });
+    if (dust) {
+      const arr = dust.geometry.attributes.position.array, spd = dust.userData.spd;
+      for (let i = 0; i < spd.length; i++) {
+        arr[i * 3 + 1] += spd[i] * 0.02;
+        arr[i * 3] += Math.sin(t * 0.5 + i) * 0.0025;
+        if (arr[i * 3 + 1] > 3.6) arr[i * 3 + 1] = 0.05;
+      }
+      dust.geometry.attributes.position.needsUpdate = true;
+    }
     selRing && (selRing.scale.setScalar(1 + Math.sin(now / 180) * 0.07));
     syncPopups(now);
   }

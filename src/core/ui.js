@@ -14,21 +14,43 @@ export function applyTab(){
  document.querySelectorAll('.tabBtn').forEach(x=>x.classList.toggle('active',x.dataset.tab===selTab));
  if(selTab==='levels')renderLevels();
 }
+export function updateMenuStats(){
+ const prog=loadProgress();
+ const done=LEVELS.filter(l=>prog[l.id]&&prog[l.id].done).length;
+ const stars=LEVELS.reduce((n,l)=>n+(prog[l.id]?prog[l.id].stars:0),0);
+ const a=$('mStatLevels'),b=$('mStatStars'),c=$('mStatMaps');
+ if(a)a.textContent=done+'/'+LEVELS.length;
+ if(b)b.textContent=stars+'/'+(LEVELS.length*3);
+ if(c)c.textContent=Object.keys(MAPS).length;
+}
+function goalShort(g){
+ if(g.type==='build')return 'постройки '+g.n;
+ if(g.type==='gold')return 'золота '+g.n;
+ if(g.type==='units')return 'юнитов '+g.n;
+ if(g.type==='survive')return 'ходов '+g.n;
+ return 'штаб врага';
+}
+function goalIcon(g){
+ return g.type==='build'?'🏗':g.type==='gold'?'💰':g.type==='units'?'⚔':g.type==='survive'?'🛡':'🎯';
+}
 export function renderLevels(){
  const box=$('mLevels');
  if(!box)return;
  const prog=loadProgress();
+ updateMenuStats();
  box.innerHTML='';
  for(const L of LEVELS){
   const prev=L.id>1?prog[L.id-1]:null;
   const locked=L.id>1&&!(prev&&prev.done);
   const p=prog[L.id];
   const b=document.createElement('button');
-  b.className='lvlBtn'+(p&&p.done?' done':'');
+  b.className='lvlBtn'+(p&&p.done?' done':'')+(locked?' locked':'');
   b.disabled=locked;
-  b.innerHTML='<em>'+(locked?'🔒':L.id)+'</em><b>'+L.name+'</b><span>'+
-   MAPS[L.map].icon+' '+MAPS[L.map].name+' · '+DIFF[L.diff].name+'<br>'+L.desc+'</span><i>'+
-   (p&&p.stars?'★'.repeat(p.stars)+'☆'.repeat(3-p.stars):(locked?'':'☆☆☆'))+'</i>';
+  b.innerHTML='<em>'+(locked?'🔒':L.id)+'</em><b>'+L.name+'</b>'+
+   '<span class="lvlMap">'+MAPS[L.map].icon+' '+MAPS[L.map].name+'</span>'+
+   '<span class="lvlChips"><i class="chip d-'+L.diff+'">'+DIFF[L.diff].name+'</i>'+
+   '<i class="chip goal">'+goalIcon(L.goal)+' '+goalShort(L.goal)+'</i></span>'+
+   '<i class="stars">'+((p&&p.stars)?'★'.repeat(p.stars)+'☆'.repeat(3-p.stars):(locked?'':'☆☆☆'))+'</i>';
   b.addEventListener('click',()=>{
    $('menu').hidden=true;
    newGame(L.diff,L.map,'classic',L);
@@ -150,12 +172,20 @@ export function bEffect(b){
  if(b.bType==='farm')return'+'+(3*b.lvl)+' золота/ход';
  if(b.bType==='tower')return'урон '+(12+6*b.lvl);
  if(b.bType==='market')return'+'+((2+countVillages(b.side))*b.lvl)+' золота/ход';
+ if(b.bType==='sawmill')return'+'+(2*countVillages(b.side)*b.lvl)+' золота/ход';
+ if(b.bType==='warehouse')return'+'+(b.lvl)+' золота/юнит/ход';
+ if(b.bType==='mine')return'+'+(5*b.lvl)+' золота/ход';
+ if(b.bType==='arsenal')return'+'+(7*b.lvl)+' к атаке';
  return'непроходима';
 }
 export function bHint(b){
  if(b.bType==='farm')return'Доход +3 золота за уровень (макс. ур. '+MAXLVL+')';
  if(b.bType==='tower')return'Урон +6 за уровень, +35% HP (макс. ур. '+MAXLVL+')';
  if(b.bType==='market')return'Доход +(2 + ваши деревни) за уровень (сейчас +'+((2+countVillages(b.side))*b.lvl)+'/ход)';
+ if(b.bType==='sawmill')return'Доход +2 золота за каждую вашу деревню за уровень';
+ if(b.bType==='warehouse')return'Доход +1 золото за каждого вашего юнита за уровень';
+ if(b.bType==='mine')return'Доход +5 золота за уровень каждый ход';
+ if(b.bType==='arsenal')return'+7 к атаке всех ваших юнитов за уровень';
  return'+35% HP за уровень (макс. ур. '+MAXLVL+')';
 }
 export function canPlayerUpgradeB(b){
@@ -283,34 +313,43 @@ export function syncCancelBtn(){
 /* ===== UI ===== */
 export function buildShop(){
  const wrap=$('shop');
- const keys=['1','2','3','4','5'];
  let i=0;
  for(const type in TYPES){
   const d=TYPES[type];
   const b=document.createElement('button');
   b.type='button';b.className='sCard tt-'+type;
   b.innerHTML='<span class="sIc">'+d.icon+'</span>'+
-   '<span class="sBody"><span class="sTop"><i class="sKey">'+keys[i++]+'</i><span class="sNm">'+d.name+'</span></span>'+
+   '<span class="sBody"><span class="sTop"><i class="sKey">'+(i+1)+'</i><span class="sNm">'+d.name+'</span></span>'+
    '<span class="sSt">⚔'+d.atk+' · ❤'+d.hp+' · ⇄'+d.move+(d.range>1?' · 🎯'+d.range:'')+(d.heal?' · 💚'+d.heal:'')+(d.splash?' · 💥площадь':'')+'</span></span>'+
    '<span class="cost sCost">'+d.cost+' 💰</span>';
   b.title=d.desc+'  (Атака '+d.atk+', HP '+d.hp+', Шаг '+d.move+', дальность '+d.range+(d.heal?', лечение '+d.heal:'')+(d.splash?', урон по площади':'')+')';
   b.addEventListener('click',()=>buy(type));
   wrap.appendChild(b);shopBtns[type]=b;
+  i++;
  }
+}
+const BUILD_KEY={farm:'F',wall:'W',tower:'T',market:'M',sawmill:'S',arsenal:'A',warehouse:'D',mine:'R'};
+function bStatLine(type){
+ if(type==='farm')return'+3 💰/ур.';
+ if(type==='tower')return'12+6 ур./ход';
+ if(type==='market')return'+(2+деревни) 💰/ур.';
+ if(type==='sawmill')return'+2/деревня/ур.';
+ if(type==='warehouse')return'+1/юнит/ур.';
+ if(type==='mine')return'+5 💰/ур.';
+ if(type==='arsenal')return'+7 атаки/ур.';
+ return'❤'+BUILDS[type].hp+' · непрох.';
 }
 export function buildBShop(){
  const wrap=$('bShop');
- const keys=['6','7','8','9'];
- let i=0;
  for(const type in BUILDS){
   const d=BUILDS[type];
   const b=document.createElement('button');
   b.type='button';b.className='sCard tt-'+type;
   b.innerHTML='<span class="sIc">'+d.icon+'</span>'+
-   '<span class="sBody"><span class="sTop"><i class="sKey">'+keys[i++]+'</i><span class="sNm">'+d.name+'</span></span>'+
-   '<span class="sSt">'+(type==='farm'?'+3 💰/ур.':type==='tower'?'12+6 ур./ход':type==='market'?'+(2+деревни) 💰/ур.':'❤'+d.hp+' · непрох.')+'</span></span>'+
+   '<span class="sBody"><span class="sTop"><i class="sKey">'+(BUILD_KEY[type]||'')+'</i><span class="sNm">'+d.name+'</span></span>'+
+   '<span class="sSt">'+bStatLine(type)+'</span></span>'+
    '<span class="cost sCost">'+d.cost+' 💰</span>';
-  b.title=d.desc;
+  b.title=d.desc+'  ('+bStatLine(type)+')';
   b.addEventListener('click',()=>buildMode(type));
   wrap.appendChild(b);buildBtns[type]=b;
  }
