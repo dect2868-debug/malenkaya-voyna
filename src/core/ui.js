@@ -291,8 +291,9 @@ export function updateInfo(){
  }else{
   head='Подсказки';
   html='<div class="tips">'+
-   '<div class="tipRow"><b>1–5</b><span>нанять юнита из панели снизу</span></div>'+
-   '<div class="tipRow"><b>6–9</b><span>построить ферму, стену, башню или рынок</span></div>'+
+   '<div class="tipRow"><b>1–6</b><span>нанять юнита из панели снизу</span></div>'+
+   '<div class="tipRow"><b>F W T M</b><span>ферма, стена, башня, рынок</span></div>'+
+   '<div class="tipRow"><b>S A D R</b><span>лесопилка, арсенал, склад, рудник</span></div>'+
    '<div class="tipRow"><b>Клик</b><span>выбор, движение, атака</span></div>'+
    '<div class="tipRow"><b>ПКМ / Esc</b><span>отмена действия</span></div>'+
    '<div class="tipRow"><b>Улучшить</b><span>выделите юнита или постройку — ур. 3</span></div>'+
