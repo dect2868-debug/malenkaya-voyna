@@ -71,6 +71,39 @@ const ATMO3D = {
  village: { fog: 0x060a18, light: 0xffd9a0, dust: 0xffe08a, amb: 0x9fb0d8 }
 };
 
+/* визуал уровня: aura, гребень, ореол — меняются при прокачке */
+function clearGroup(grp) { while (grp.children.length) grp.remove(grp.children[0]); }
+function applyUnitLevel(o, u) {
+ const grp = o.userData.lvlGroup;
+ if (!grp) return;
+ clearGroup(grp);
+ const lv = u.lvl || 1;
+ if (lv >= 2) {
+  const aura = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.028, 8, 22).rotateX(Math.PI / 2),
+   new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0x7c4a00, emissiveIntensity: .7, roughness: .35, metalness: .4 }));
+  aura.position.y = 0.035;
+  aura.castShadow = false;
+  grp.add(aura);
+ }
+ if (lv >= 3) {
+  grp.add(mesh(new THREE.ConeGeometry(0.05, 0.15, 8),
+   M(0xfbbf24, { metalness: .65, roughness: .28, emissive: 0x7c4a00, emissiveIntensity: .45 }), 0, 0.63, -0.02));
+  addGlow(grp, 0xffc94d, 0.62, 0, 0.3, 0);
+ }
+}
+/* визуал уровня постройки: вымпка с ур. 2, ореол с ур. 3 */
+function applyBuildLevel(o, b) {
+ const grp = o.userData.lvlGroup;
+ if (!grp) return;
+ clearGroup(grp);
+ const lv = b.lvl || 1;
+ if (lv >= 2) {
+  const flag = mesh(new THREE.BoxGeometry(0.11, 0.13, 0.012),
+   M(0xfbbf24, { metalness: .5, roughness: .35, emissive: 0x7c4a00, emissiveIntensity: .4 }), 0.2, 0.42, 0);
+  grp.add(flag);
+ }
+ if (lv >= 3) addGlow(grp, 0xffc94d, 0.5, 0.14, 0.34, 0);
+}
 export function M(color, o) { return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.78, metalness: 0.04 }, o || {})); }
 export function mesh(g, m, x, y, z) { const o = new THREE.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); o.castShadow = true; return o; }
 
@@ -515,6 +548,9 @@ function makeBuild(b) {
     g.add(a);
   }
   g.userData.lvl = b.lvl;
+  g.userData.lvlGroup = new THREE.Group();
+  g.add(g.userData.lvlGroup);
+  applyBuildLevel(g, b);
   return g;
 }
 
@@ -618,6 +654,9 @@ export function makeUnit(u) {
   g.userData.bar = bar;
   g.userData.fill = fill;
   g.userData.id = u.id;
+  g.userData.lvlGroup = new THREE.Group();
+  g.add(g.userData.lvlGroup);
+  applyUnitLevel(g, u);
   return g;
 }
 
@@ -812,8 +851,10 @@ export function syncUnits(t) {
     o.position.z = wz;
     o.position.y = terrH(wx, wz) + bob;
     o.rotation.y = 0.55 + Math.sin(t * 0.7 + u.id) * 0.12;
-    const sc = (u.fade !== undefined ? Math.max(0.05, u.fade) : 1) * 1.25;
+    const sc = (u.fade !== undefined ? Math.max(0.05, u.fade) : 1) * 1.25 * (1 + ((u.lvl || 1) - 1) * 0.06);
     o.scale.setScalar(sc * (u.acted ? 0.94 : 1));
+    /* при прокачке — обновляем модель (аура, гребень, ореол) */
+    if (o.userData.lvl !== (u.lvl || 1)) { o.userData.lvl = u.lvl || 1; applyUnitLevel(o, u); }
     /* полоска HP — 3D-билборд над юнитом */
     const bar = o.userData.bar;
     if (bar) {
@@ -913,6 +954,7 @@ export function syncBuildings() {
     o.rotation.y = 0.3;
     const s = 1 + (b.lvl - 1) * 0.16;
     o.scale.set(s, 1 + (b.lvl - 1) * 0.2, s);
+    if (o.userData.lvl !== b.lvl) { o.userData.lvl = b.lvl; applyBuildLevel(o, b); }
   }
   for (const [id, o] of bldObjs) if (!alive.has(id)) { o.parent && o.parent.remove(o); bldObjs.delete(id); }
 }

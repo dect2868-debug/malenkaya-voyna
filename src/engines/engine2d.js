@@ -620,6 +620,13 @@ export function drawUnit(u){
   CTX.fillStyle='#1f2937';CTX.font='bold 12px Segoe UI';CTX.textAlign='center';CTX.textBaseline='middle';
   CTX.fillText(u.lvl,-21,-20.5);
   CTX.textBaseline='alphabetic';
+  /* золотая аура прокачанного бойца */
+  CTX.strokeStyle='rgba(251,191,36,.9)';CTX.lineWidth=2;
+  CTX.beginPath();CTX.ellipse(0,CELL/2-4,18,6.5,0,0,7);CTX.stroke();
+  if(u.lvl>=MAXLVL){
+   CTX.fillStyle='#fbbf24';
+   CTX.beginPath();CTX.moveTo(0,-24);CTX.lineTo(-5,-31);CTX.lineTo(5,-31);CTX.closePath();CTX.fill();
+  }
  }
  /* выделение: кольцо на земле + стрелка сверху */
  if(u===S.sel){

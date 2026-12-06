@@ -195,6 +195,12 @@ function drawUnit(u, g) {
  if (u.lvl > 1) {
   g.circle(bx - 7, by + 2, 6).fill(0x1f2937);
   g.circle(bx - 7, by + 2, 5).fill(u.lvl >= 3 ? 0xf59e0b : 0xfbbf24);
+  /* золотая аура вокруг прокачанного бойца */
+  g.ellipse(cx, cy + 14, 18, 6.5).stroke({ width: 2, color: 0xfbbf24, alpha: .85 });
+  if (u.lvl >= 3) {
+   g.poly([cx, cy - 30, cx - 5, cy - 37, cx + 5, cy - 37]).fill(0xfbbf24);
+   g.circle(cx, cy + bob, r + 7).stroke({ width: 2, color: 0xf59e0b, alpha: .55 });
+  }
  }
  if (u === S.sel) {
   g.ellipse(cx, cy + 16, 17, 6).stroke({ width: 2, color: 0xffffff, alpha: .9 });
