@@ -4,7 +4,7 @@
    выбор клетки лучом (raycast).
    ============================================================ */
 import * as THREE from '../../vendor/three.module.min.js';
-import {SIDES,BUILDS,TYPES,MAPS} from '../core/data.js';
+import {SIDES,BUILDS,TYPES,MAPS,W,H} from '../core/data.js';
 import {S,hover,popups,prunePopups,setHover} from '../core/state.js';
 import {hash,inB,$,shadeC} from '../core/util.js';
 import {texTile} from '../core/textures.js';
@@ -975,7 +975,7 @@ export function syncHQ() {
 export function project(wx, wy, wz) {
   const v = new THREE.Vector3(wx, wy, wz).project(CAM);
   if (v.z > 1) return null;
-  return { x: (v.x * 0.5 + 0.5) * 768, y: (-v.y * 0.5 + 0.5) * 512 };
+  return { x: (v.x * 0.5 + 0.5) * W, y: (-v.y * 0.5 + 0.5) * H };
 }
 export function drawOverlay(now) {
   const c = OVX;

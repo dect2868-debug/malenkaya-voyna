@@ -1,5 +1,5 @@
 ﻿/* 2D-движок: отрисовка на canvas с перспективой клеток. */
-import {CELL,COLS,ROWS,W,H,SIDES,BUILDS,TYPES,MAPS} from '../core/data.js';
+import {CELL,COLS,ROWS,W,H,SIDES,BUILDS,TYPES,MAPS,MAXLVL} from '../core/data.js';
 import {S,hover,popups,prunePopups,setHover} from '../core/state.js';
 import {inB,rr,shadeC,$,hash} from '../core/util.js';
 import {texTile} from '../core/textures.js';
@@ -739,3 +739,5 @@ cv.addEventListener('contextmenu',e=>{e.preventDefault();cancelMode();});
 /* предотвращаем зум двойным тапом и выделение текста при долгом тапе */
 ['gesturestart','gesturechange'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
 export function start(){ draw(); }
+/* перерисовка поля — движок сообщает правилам, когда нужно обновить карту */
+export function rebuild(){ drawTerrain(); }

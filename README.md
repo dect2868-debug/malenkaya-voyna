@@ -126,6 +126,9 @@
 ├── vendor/                 # three.module.min.js и pixi.min.mjs — локально, без CDN
 ├── tests/                  # автотесты (node --test)
 ├── tools/serve.mjs         # локальный сервер
+├── tools/smoke.js          # автосвип: все карты и действия в браузере
+├── tools/levelflow.js      # проверка целей уровней, звёзд и прогресса
+├── tools/mobiletest.js     # проверка 3D на узком экране (тапы)
 └── .github/workflows/ci.yml
 ```
 

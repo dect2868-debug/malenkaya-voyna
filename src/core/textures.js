@@ -1,5 +1,5 @@
 ﻿/* Материалы ландшафта: трава, песок, камень, земля, брусчатка, вода. */
-import {CELL} from './data.js';
+import {CELL,COLS,ROWS} from './data.js';
 import {S} from './state.js';
 import {hash,rr} from './util.js';
 /* ===== МАТЕРИАЛЫ ЛАНДШАФТА: у каждой карты свой грунт ===== */

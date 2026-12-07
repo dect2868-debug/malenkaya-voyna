@@ -1,4 +1,4 @@
-﻿/* Интерфейс: HUD, карточки, магазин, меню, горячие клавиши. */
+/* Интерфейс: HUD, карточки, магазин, меню, горячие клавиши. */
 import {BUILDS,COLS,DIFF,MAPS,MODE_INFO,MODE_NAME,ROWS,TYPES,TNAME,SIDES,DEF,MAXLVL,DEF_TURNS,LEVELS} from './data.js';
 import {S,buildBtns,muted,setHover,setMuted,shopBtns,hover,addPopup,loadProgress} from './state.js';
 import {$,cheb,inB,key,nm} from './util.js';
@@ -19,7 +19,7 @@ export function applyTab(){
 
 /* ===== СПРАВКА: вся информация по игре (генерируется из данных) ===== */
 const BUILD_INFO={
- farm:'+3 золота за уровень каждый ход',
+ farm:'+4 золота за уровень каждый ход',
  wall:'непроходимая преграда с HP 120',
  tower:'стреляет в радиусе 2, +1 золота за уровень',
  market:'+(2 + ваши деревни) золота за уровень',
@@ -281,7 +281,7 @@ export function bEffect(b){
  return'непроходима';
 }
 export function bHint(b){
- if(b.bType==='farm')return'Доход +3 золота за уровень (макс. ур. '+MAXLVL+')';
+ if(b.bType==='farm')return'Доход +4 золота за уровень (макс. ур. '+MAXLVL+')';
  if(b.bType==='tower')return'Урон +6 за уровень, +35% HP (макс. ур. '+MAXLVL+')';
  if(b.bType==='market')return'Доход +(2 + ваши деревни) за уровень (сейчас +'+((2+countVillages(b.side))*b.lvl)+'/ход)';
  if(b.bType==='sawmill')return'Доход +2 золота за каждую вашу деревню за уровень';
