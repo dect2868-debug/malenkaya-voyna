@@ -10,6 +10,7 @@ import {texTile} from '../core/textures.js';
 import {canBuildAt,tile,spawnTiles} from '../core/map.js';
 import {handleClick,actionTargets,cancelMode} from '../core/rules.js';
 import {updateInfo} from '../core/ui.js';
+import {tickTowers,enemyPos,TOWERS} from '../core/towers.js';
 
 const CW = 64, COLS = 14, ROWS = 10, VW = 896, VH = 640;
 
@@ -32,6 +33,7 @@ let L = {};                       /* слои */
 let unitG = null, propG = null, overG = null, fxG = null, gradeG = null, vignette = null;
 let weatherSprites = [], weatherBox = null;
 let started = false;
+let towerG = null, foeG = null;
 
 export function available() {
  try {
@@ -306,7 +308,27 @@ function syncPopups() {
 
 /* ---------- кадр ---------- */
 function tick() {
- const t = performance.now();
+
+ if (S && S.mode === 'towers') {
+  const now = performance.now();
+  const dt = Math.min(.05, (now - (tick._lt || now)) / 1000); tick._lt = now;
+  tickTowers(dt);
+  if (!towerG) { towerG = new PIXI.Graphics(); foeG = new PIXI.Graphics(); L.fx.addChild(towerG); L.fx.addChild(foeG); }
+  towerG.clear(); foeG.clear();
+  for (const tw of S.towers) {
+   const x = tw.x * CW + CW / 2, y = tw.y * CW + CW / 2;
+   towerG.ellipse(x, y + 14, 20, 8).fill(0x4b5563);
+   towerG.rect(x - 9, y - 16, 18, 26).fill(0x7c8794);
+   towerG.rect(x - 3, y - 18, 6, 20).fill(0x1f2937);
+   if (tw.lvl > 1) towerG.ellipse(x, y + 14, 20, 8).stroke({ width: 2, color: 0xfbbf24 });
+  }
+  if (S.wave) for (const e of S.wave.enemies) {
+   const p = enemyPos(e), x = p.x * CW + CW / 2, y = p.y * CW + CW / 2;
+   foeG.circle(x, y - 14, 11).fill(e.color);
+   foeG.rect(x - 15, y - 30, 30, 5).fill({ color: 0x0b1220, alpha: .8 });
+   foeG.rect(x - 15, y - 30, 30 * Math.max(0, e.hp / e.maxHp), 5).fill(e.hp / e.maxHp > .5 ? 0x22c55e : 0xef4444);
+  }
+ } const t = performance.now();
  if (S) {
   drawOverlays();
   unitG.clear();

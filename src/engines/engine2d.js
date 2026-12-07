@@ -6,6 +6,7 @@ import {texTile} from '../core/textures.js';
 import {spawnTiles,canBuildAt} from '../core/map.js';
 import {handleClick,cancelMode,actionTargets} from '../core/rules.js';
 import {updateInfo} from '../core/ui.js';
+import {tickTowers,enemyPos,TOWERS} from '../core/towers.js';
 const cv=$('cv'),CTX=cv.getContext('2d');
 const terrainCv=document.createElement('canvas');terrainCv.width=W;terrainCv.height=H;
 /* ===== 3D-ПЕРСПЕКТИВА: камера смотрит на поле с наклоном ===== */
@@ -686,6 +687,26 @@ export function draw(){
  CTX.drawImage(terrainCv,0,0);
  drawWaterFx();
  drawOverlays();
+ if(S&&S.mode==='towers'){
+  const now=performance.now();
+  const dt=Math.min(.05,(now-(draw._lt||now))/1000);draw._lt=now;
+  tickTowers(dt);
+  for(const tw of S.towers){
+   const q=tileQuad(tw.x,tw.y),wx=q.xt+q.wt/2,wy=q.yt+q.yb/2;
+   CTX.fillStyle='#4b5563';CTX.beginPath();CTX.ellipse(wx,wy,20,8,0,0,7);CTX.fill();
+   CTX.fillStyle='#7c8794';CTX.fillRect(wx-9,wy-30,18,26);
+   CTX.fillStyle='#1f2937';CTX.fillRect(wx-3,wy-32,6,20);
+   CTX.fillStyle='#fbbf24';CTX.beginPath();CTX.ellipse(wx,wy-4,20,7,0,0,7);CTX.stroke();
+  }
+  if(S.wave) for(const e of S.wave.enemies){
+   const p=enemyPos(e),q=tileQuad(p.x,p.y),wx=q.xt+q.wt/2,wy=q.yt+q.yb/2;
+   CTX.fillStyle='#'+e.color.toString(16).padStart(6,'0');
+   CTX.beginPath();CTX.arc(wx,wy-14,11,0,7);CTX.fill();
+   CTX.fillStyle='rgba(0,0,0,.6)';CTX.fillRect(wx-15,wy-30,30,5);
+   CTX.fillStyle=e.hp/e.maxHp>.5?'#22c55e':'#ef4444';
+   CTX.fillRect(wx-15,wy-30,30*Math.max(0,e.hp/e.maxHp),5);
+  }
+ }
  drawFeatures();
  drawHqBar(S.hq[0]);drawHqBar(S.hq[1]);
  drawBarrs();

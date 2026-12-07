@@ -4,7 +4,8 @@ import {S,buildBtns,muted,setHover,setMuted,shopBtns,hover,addPopup,loadProgress
 import {$,cheb,inB,key,nm} from './util.js';
 import {spawnTiles,tile,unitAt,buildAt,canBuildAt} from './map.js';
 import {sound} from './audio.js';
-import {buy,buildMode,cancelMode,endTurn,newGame,playerUpgrade,select,handleClick,upgCost,canPlayerUpgrade,countVillages,log,actionTargets,dmgRange,income,upgMult,levelGoalText} from './rules.js';
+import {TOWERS,towerStats,towerUpgradeCost,towerMaxLvl,WAVES} from './towers.js';
+import {buy,buildMode,cancelMode,endTurn,newGame,playerUpgrade,playerUpgradeTower,select,handleClick,upgCost,canPlayerUpgrade,countVillages,log,actionTargets,dmgRange,income,upgMult,levelGoalText} from './rules.js';
 export let selMap='classic',selMode='classic',selTab='levels';
 /* ===== ВКЛАДКИ МЕНЮ И КАМПАНИЯ УРОВНЕЙ ===== */
 export function applyTab(){
@@ -231,8 +232,20 @@ export function updateHUD(){
  $('endBtn').textContent=S.turn===0?'Завершить ход ➜':'Ход противника…';
  const me=$('mEnd');
  if(me){me.disabled=$('endBtn').disabled;me.textContent=$('endBtn').textContent;}
- renderLog();
- updateInfo();
+  renderLog();
+  updateInfo();
+  renderWavePanel();
+  if(S&&S.mode==='towers'){
+   const sl=$('shopLbl'),bl=$('bShopLbl'),eb=$('endBtn');
+   if(sl)sl.textContent='РџРѕСЃС‚СЂРѕРёС‚СЊ Р±Р°С€РЅСЋ';
+   if(bl)bl.textContent='Р‘Р°С€РЅРё СЃС‚РѕСЏС‚ СЃР°РјРё Рё СЃС‚СЂРµР»СЏСЋС‚ В· F W T M S A D R';
+   if(eb)eb.textContent=S.wave&&S.wave.active?'Р’РѕР»РЅР° РёРґС‘С‚вЂ¦':'в–¶ Р’РѕР»РЅР° '+(S.wave?Math.min(S.wave.n+1,WAVES):1);
+  }else{
+   const sl=$('shopLbl'),bl=$('bShopLbl'),eb=$('endBtn');
+   if(sl)sl.textContent='РќР°РЅСЏС‚СЊ СЋРЅРёС‚Р°';
+   if(bl)bl.textContent='РџРѕСЃС‚СЂРѕР№РєРё';
+   if(eb)eb.textContent=S&&S.turn===0?'Р—Р°РІРµСЂС€РёС‚СЊ С…РѕРґ вћњ':'РҐРѕРґ РїСЂРѕС‚РёРІРЅРёРєР°вЂ¦';
+  }
 }
 export function card(u,isSel){
  const d=TYPES[u.type],mine=u.side===0;
@@ -375,7 +388,19 @@ export function updateInfo(){
  }else if(hb){
   head='Постройка';
   html+=bcard(hb,false);
- }else if(ht){
+  }else if(S.selT){
+   const tw=S.selT,ts=towerStats(tw),max=tw.lvl>=towerMaxLvl(),cst=towerUpgradeCost(tw);
+   head='Р‘Р°С€РЅСЏ';
+   html='<div class="ucard mine"><div class="uhead"><span class="uic">'+TOWERS[tw.type].icon+'</span>'+
+    '<div class="ut"><b>'+TOWERS[tw.type].name+' СѓСЂ. '+tw.lvl+'/'+towerMaxLvl()+'</b><span class="usub">'+TOWERS[tw.type].desc+'</span></div></div>'+
+    '<div class="stats"><div><label>РЈСЂРѕРЅ</label><b>'+ts.damage+'</b></div>'+
+    '<div><label>Р”Р°Р»СЊРЅ.</label><b>'+ts.range.toFixed(1)+'</b></div>'+
+    '<div><label>РЎРєРѕСЂРѕСЃС‚СЊ</label><b>'+ts.rate.toFixed(2)+'</b></div>'+
+    '<div><label>РЈСЂРѕРІРµРЅСЊ</label><b>'+tw.lvl+'</b></div></div>'+
+    (max?'<div class="upgRow"><button class="upgBtn" disabled>в­ђ РњР°РєСЃРёРјР°Р»СЊРЅС‹Р№ СѓСЂРѕРІРµРЅСЊ</button></div>':
+     '<div class="upgRow"><button class="upgBtn" id="upgTbtn" data-tid="'+tw.id+'"'+(S.gold[0]<cst?' disabled':'')+'>в¬† РЈР»СѓС‡С€РёС‚СЊ РґРѕ СѓСЂ. '+(tw.lvl+1)+' вЂ” <b>'+cst+'</b> рџ’°</button></div>')+
+    '</div>';
+  }else if(ht){
   head='Клетка';
   const ico={plain:'🌾',forest:'🌲',mountain:'⛰️',water:'🌊',village:'🏘️',hq:'🏰',barricade:'🚧'};
   const name=TNAME[ht.t].replace(/\s*\(.*\)/,'');
@@ -416,6 +441,7 @@ export function syncCancelBtn(){
 /* ===== UI ===== */
 export function buildShop(){
  const wrap=$('shop');
+ if(S&&S.mode==='towers'){buildTowerShop();return;}
  let i=0;
  for(const type in TYPES){
   const d=TYPES[type];
@@ -457,6 +483,47 @@ export function buildBShop(){
   wrap.appendChild(b);buildBtns[type]=b;
  }
 }
+/* ===== РЕЖИМ ОБОРОНЫ: магазин башен и панель волн ===== */
+export function buildTowerShop(){
+ const wrap=$('shop');
+ wrap.innerHTML='';
+ for(const key in TOWERS){
+  const d=TOWERS[key];
+  const b=document.createElement('button');
+  b.type='button';b.className='sCard tt-'+key;
+  b.innerHTML='<span class="sIc">'+d.icon+'</span>'+
+   '<span class="sBody"><span class="sTop"><i class="sKey">'+d.cost+'</i><span class="sNm">'+d.name+'</span></span>'+
+   '<span class="sSt">урон '+d.damage+' · дальн. '+d.range+(d.splash?' · площадь':'')+(d.slow?' · замедл.':'')+(d.stun?' · оглуш.':'')+'</span></span>'+
+   '<span class="cost sCost">'+d.cost+' 💰</span>';
+  b.title=d.name+' — '+d.desc+'  (урон '+d.damage+', дальность '+d.range+')';
+  b.addEventListener('click',()=>buy('T:'+key));
+  wrap.appendChild(b);
+ }
+}
+export function renderWavePanel(){
+ const box=$('waveBox');
+ if(!box)return;
+ const on=!!(S&&S.mode==='towers');
+ box.hidden=!on;
+ if(!on||!S||!S.wave)return;
+ const w=S.wave;
+ let h='<div class="wrow"><b>Волна '+(w.active?w.n:Math.min(w.n+1,WAVES))+'/'+WAVES+'</b>'+
+  (w.active?'<span class="wl">идёт бой</span>':'<span class="wl">стройте башни</span>')+'</div>';
+ h+='<div class="wrow">Врагов: '+w.enemies.length+' · Штаб: '+Math.max(0,Math.round(S.hq[0].hp))+' HP</div>';
+ if(!S.towers.length)h+='<div class="whint">Покупайте башни и ставьте их рядом с путём. Нажмите «Волна», чтобы начать.</div>';
+ for(const t of S.towers){
+  const st=towerStats(t),cost=towerUpgradeCost(t),max=t.lvl>=towerMaxLvl();
+  h+='<div class="wt"><span>'+TOWERS[t.type].icon+' '+TOWERS[t.type].name+' <i>ур.'+t.lvl+'</i> · '+st.damage+' урона</span>'+
+   (max?'<span class="wmax">MAX</span>':'<button class="wtUp" data-tid="'+t.id+'"'+(S.gold[0]<cost?' disabled':'')+'>⬆ '+cost+'</button>')+'</div>';
+ }
+ const info=$('waveInfo');
+ info.innerHTML=h;
+ info.querySelectorAll('.wtUp').forEach(b=>b.addEventListener('click',e=>{
+  e.stopPropagation();
+  const t=S.towers.find(x=>x.id==b.dataset.tid);
+  if(t)playerUpgradeTower(t);
+ }));
+}
 export function bindHotkeys(){
  document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){cancelMode();return;}
@@ -477,6 +544,11 @@ $('info').addEventListener('click',e=>{
  if(b&&!b.disabled&&S){
   const u=S.units.find(x=>x.id===+b.dataset.uid);
   if(u){playerUpgrade(u);return;}
+ }
+ const tb=e.target.closest?e.target.closest('#upgTbtn'):null;
+ if(tb&&!tb.disabled&&S){
+  const t=S.towers.find(x=>x.id==tb.dataset.tid);
+  if(t){playerUpgradeTower(t);return;}
  }
  const bb=e.target.closest?e.target.closest('#upgBBtn'):null;
  if(bb&&!bb.disabled&&S){

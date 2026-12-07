@@ -11,6 +11,7 @@ import {texTile} from '../core/textures.js';
 import {spawnTiles,canBuildAt,tile} from '../core/map.js';
 import {handleClick,actionTargets,cancelMode} from '../core/rules.js';
 import {updateInfo} from '../core/ui.js';
+import {tickTowers,enemyPos,TOWERS,towerStats} from '../core/towers.js';
 const OVX=document.getElementById('cv').getContext('2d');   /* слой HUD (только для 2D-движка) */
 const badgeCache=new Map(), popupCache=new Map(), popupSprites=new Map();
 let barRoot=null, selMarker=null, dust=null, sunGlow=null, shadowTex=null, glowTex=null;
@@ -51,6 +52,7 @@ const terrH = (x, z) => Math.sin(x * 0.82) * 0.05 + Math.cos(z * 0.95) * 0.05 + 
 let R, SCENE, CAM, RAY, pickPlane, groundMesh;
 let propRoot, unitRoot, fxRoot, hiRoot;
 const unitObjs = new Map(), propObjs = new Map(), bldObjs = new Map();
+const towerObjs = new Map(), foeObjs = new Map();
 const hiPool = [], waterTiles = [];
 let selRing = null, hoverMesh = null, cv3 = null;
 let camAz = 0, camElev = 0.62, camDist = 13.4, camInit = false;
@@ -659,6 +661,75 @@ export function makeUnit(u) {
   return g;
 }
 
+/* ---------- башни и враги (режим обороны) ---------- */
+function makeTowerMesh(tw){
+ const g = new THREE.Group();
+ const base = mesh(new THREE.CylinderGeometry(.2,.24,.14,12), M(0x4b5563), 0,.07,0);
+ const post = mesh(new THREE.CylinderGeometry(.055,.075,.3,10), M(0x2b3442), 0,.27,0);
+ const head = mesh(new THREE.BoxGeometry(.2,.13,.2), M(0x7c8794), 0,.48,0);
+ const barrel = mesh(new THREE.CylinderGeometry(.028,.028,.26,8), M(0x1f2937), 0,.48,.16);
+ barrel.rotation.x = Math.PI/2;
+ const ring = mesh(new THREE.TorusGeometry(.22,.025,6,16).rotateX(Math.PI/2), M(0xfbbf24,{metalness:.5,roughness:.4}), 0,.02,0);
+ g.add(base,post,head,barrel,ring);
+ g.userData.barrel = barrel;
+ g.userData.ring = ring;
+ return g;
+}
+function makeFoeMesh(e){
+ const g = new THREE.Group();
+ const body = mesh(new THREE.CapsuleGeometry(.12,.18,4,8), M(e.color), 0,.22,0);
+ const head = mesh(new THREE.SphereGeometry(.11,10,8), M(e.color), 0,.48,0);
+ const bar = new THREE.Mesh(new THREE.PlaneGeometry(.34,.06),
+  new THREE.MeshBasicMaterial({color:0x0b1220,transparent:true,opacity:.8,depthTest:false}));
+ const fill = new THREE.Mesh(new THREE.PlaneGeometry(.3,.04),
+  new THREE.MeshBasicMaterial({color:0xef4444,depthTest:false}));
+ fill.position.z = .002;
+ bar.add(fill);
+ bar.position.y = .72;
+ bar.renderOrder = 999; fill.renderOrder = 1000;
+ g.add(body,head,bar);
+ g.userData.fill = fill;
+ return g;
+}
+function syncTowers(t){
+ if(!S||S.mode!=='towers')return;
+ const seen=new Set();
+ for(const tw of S.towers){
+  seen.add(tw.id);
+  let o=towerObjs.get(tw.id);
+  if(!o){ o=makeTowerMesh(tw); unitRoot.add(o); towerObjs.set(tw.id,o); }
+  const wx=cellWX(tw.x), wz=cellWZ(tw.y);
+  o.position.set(wx, terrH(wx,wz), wz);
+  o.scale.setScalar(1+(tw.lvl-1)*.07);
+  o.userData.ring.visible = tw.lvl>1;
+  /* turret поворачивается к ближайшему врагу */
+  let ang=0, best=1e9;
+  if(S.wave) for(const e of S.wave.enemies){
+   const p=enemyPos(e), d=Math.hypot(p.x-tw.x,p.y-tw.y);
+   if(d<best){best=d; ang=Math.atan2(p.x-tw.x,p.y-tw.y);}
+  }
+  o.userData.barrel.rotation.y = -ang;
+ }
+ for(const [id,o] of towerObjs) if(!seen.has(id)){ unitRoot.remove(o); towerObjs.delete(id); }
+ const seenF=new Set();
+ if(S.wave) for(const e of S.wave.enemies){
+  seenF.add(e.id);
+  let o=foeObjs.get(e.id);
+  if(!o){ o=makeFoeMesh(e); unitRoot.add(o); foeObjs.set(e.id,o); }
+  const p=enemyPos(e);
+  const wx=cellWX(p.x), wz=cellWZ(p.y);
+  o.position.set(wx, terrH(wx,wz), wz);
+  o.rotation.y = Math.sin(t*3+e.id)*.12;
+  const r=Math.max(0,e.hp/e.maxHp);
+  const fill=o.userData.fill;
+  fill.scale.x=Math.max(.001,r);
+  fill.position.x=-(1-r)*.15;
+  fill.material.color.setHex(r>.5?0x22c55e:r>.25?0xeab308:0xef4444);
+  o.userData.fill=fill;
+  o.rotation.y=0;
+ }
+ for(const [id,o] of foeObjs) if(!seenF.has(id)){ unitRoot.remove(o); foeObjs.delete(id); }
+}
 /* ---------- сборка мира ---------- */
 export function rebuildWorld() {
   if (!SCENE || !S || !S.map) return;
@@ -830,6 +901,10 @@ export function frame() {
       b.vy -= 3.4 * dt;
       b.sp.material.opacity = Math.max(0, 1 - b.t * 2.4);
       if (b.t > 0.5) { fxRoot.remove(b.sp); b.sp.material.dispose(); bursts.splice(i, 1); }
+    }
+    if(S&&S.mode==='towers'){
+      tickTowers(dt);
+      syncTowers(t);
     }
     syncPopups(now);
   }

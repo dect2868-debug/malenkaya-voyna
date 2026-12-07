@@ -42,6 +42,7 @@
     <div id="mModes">
       <button class="modeBtn active" data-mode="classic"><em>🗺️</em><b>Классика</b><span>разрушить штаб врага</span></button>
       <button class="modeBtn" data-mode="defense"><em>🛡️</em><b>Оборона деревни</b><span>выстоять 10 ходов</span></button>
+      <button class="modeBtn" data-mode="towers"><em>🗼</em><b>Оборона башен</b><span>волны врагов и башни</span></button>
       <button class="modeBtn" data-mode="skirmish"><em>⚔️</em><b>Быстрый бой</b><span>арена, враг богаче</span></button>
     </div>
     <div id="mModeInfo" hidden></div>
@@ -117,6 +118,10 @@
       </div>
     </div>
     <aside id="panel">
+      <div class="box" id="waveBox" hidden>
+        <div class="lbl"><span>Оборона башен</span></div>
+        <div id="waveInfo"></div>
+      </div>
       <div class="box">
         <div class="lbl"><span id="infoLbl">Подсказки</span></div>
         <div id="info"></div>
@@ -130,7 +135,7 @@
 
   <div id="shopBar">
     <div class="lbl">
-      <span>Нанять юнита</span>
+      <span id="shopLbl">Нанять юнита</span>
       <span class="actions">
         <button id="endBtn">Завершить ход ➜</button>
         <button id="resetBtn">Заново</button>
@@ -139,7 +144,7 @@
       </span>
     </div>
     <div id="shop"></div>
-    <div class="lbl" style="margin-top:2px"><span>Постройки</span><span class="tip">клавиши F W T M S A D R · тап/клик по равнине в зоне вашего штаба</span></div>
+    <div class="lbl" style="margin-top:2px"><span id="bShopLbl">Постройки</span><span class="tip">клавиши F W T M S A D R · тап/клик по равнине в зоне вашего штаба</span></div>
     <div id="bShop"></div>
     <div id="hint">Тап/клик — выбор, движение, атака · <kbd>1</kbd>–<kbd>6</kbd> — найм · <kbd>F</kbd><kbd>W</kbd><kbd>T</kbd><kbd>M</kbd> — постройки · <kbd>E</kbd> — завершить ход · <kbd>ПКМ</kbd>/<kbd>Esc</kbd>/✕ — отмена · цель — разрушить штаб врага</div>
   </div>

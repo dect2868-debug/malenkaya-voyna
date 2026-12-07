@@ -6,8 +6,8 @@ import {spawnTiles,unitAt,tile,buildAt,canBuildAt,barrTarget,buildMap,findHq,spa
 import {computeReach,pathTo,actionTargets} from './movement.js';
 export {computeReach,pathTo,actionTargets};
 import {sound} from './audio.js';
-
-import {renderLog,updateHUD,updateInfo} from './ui.js';
+import {TOWERS,towerCost,towerUpgradeCost,towerMaxLvl,towerStats,startWave,buildPath,WAVES,tickTowers} from './towers.js';
+import {renderLog,updateHUD,updateInfo,buildShop} from './ui.js';
 export function unitCount(side){return S.units.filter(u=>u.side===side&&!u.dead).length;}
 /* разбивка дохода по источникам — показываем игроку честные цифры */
 export function incomeBreakdown(side){
@@ -45,6 +45,17 @@ export function levelUp(u){
  if(u.heal)u.heal=Math.round(TYPES[u.type].heal*m);
  u.hp=Math.min(u.maxHp,u.hp+(u.maxHp-old));
  return c;
+}
+export function canUpgradeTower(t){
+ return !!t&&!!S&&S.turn===0&&!S.busy&&S.winner==null&&t.lvl<towerMaxLvl()&&S.gold[0]>=towerUpgradeCost(t);
+}
+export function playerUpgradeTower(t){
+ if(!canUpgradeTower(t)){sound('error');return;}
+ S.gold[0]-=towerUpgradeCost(t);
+ t.lvl++;
+ log(`${TOWERS[t.type].name} улучшена до ур. ${t.lvl} (−${towerUpgradeCost(t)} 💰)`,'#fde68a');
+ sound('upg');addPopup(t.x,t.y,'★ Ур. '+t.lvl,'#fbbf24');
+ updateHUD();updateInfo();
 }
 export function canPlayerUpgrade(u){
  return !!u&&!u.dead&&u.side===0&&S&&S.turn===0&&!S.busy&&S.winner==null&&u.lvl<MAXLVL&&S.gold[0]>=upgCost(u);
@@ -214,6 +225,13 @@ export async function startTurn(side){
 }
 export async function endTurn(){
  if(!S||S.busy||S.turn!==0||S.winner!=null)return;
+ if(S.mode==='towers'){                       /* режим обороны: запускаем следующую волну */
+  S.busy=true;S.spawn=null;S.build=null;updateHUD();
+  const started=startWave();
+  if(started){log(`Волна ${S.wave.n} — враги идут!`,'#fecaca');sound('turn');}
+  S.busy=false;updateHUD();updateInfo();
+  return;
+ }
  S.busy=true;S.spawn=null;S.build=null;S.sel=null;S.selB=null;S.reach=null;S.turn=1;updateHUD();
  await sleep(350);
  await aiTurn();
@@ -263,16 +281,22 @@ export function levelStars(){
 }
 export async function newGame(diff,map,mode,level){
  if(!DIFF[diff])diff=(S&&S.diff)||'normal';
- if(mode!=='classic'&&mode!=='defense'&&mode!=='skirmish')mode=(S&&S.mode)||'classic';
+ if(mode!=='classic'&&mode!=='defense'&&mode!=='skirmish'&&mode!=='towers')mode=(S&&S.mode)||'classic';
  if(mode==='defense')map='village';
  else if(mode==='skirmish')map='arena';
  else if(!MAPS[map])map=(S&&S.mapId)||'classic';
  resetIds();
- setState({map:buildMap(map),mapId:map,mode:mode,level:level||null,units:[],builds:[],gold:[120,DIFF[diff].aiGold],turn:0,turnNo:1,diff,
+ setState({map:buildMap(map),mapId:map,mode:mode,level:level||null,units:[],builds:[],towers:[],wave:{n:0,active:false,enemies:[],path:null},gold:[120,DIFF[diff].aiGold],turn:0,turnNo:1,diff,
   sel:null,selB:null,spawn:null,build:null,reach:null,winner:null,log:[],busy:false,hq:null,
   stats:{kills:0,built:0,upg:0}});
  const h0=findHq(0),h1=findHq(1);
  S.hq=[{isHQ:true,side:0,hp:HQ_HP,maxHp:HQ_HP,...h0},{isHQ:true,side:1,hp:HQ_HP,maxHp:HQ_HP,...h1}];
+ if(mode==='towers'){
+  S.wave={n:0,active:false,enemies:[],path:buildPath()};
+  buildShop();
+  log('🗼 Оборона башен: покупайте башни и запускайте волны.','#86efac');
+  log('Враг идёт по пути к вашему штабу — не пропустите его!','#93c5fd');
+ }
  const s0=spawnTiles(0),s1=spawnTiles(1);
  if(s0[0])spawnUnit('warrior',0,s0[0].x,s0[0].y);
  if(s0[1])spawnUnit('archer',0,s0[1].x,s0[1].y);
@@ -312,7 +336,9 @@ export function select(u){
 export function buy(type){
  if(!S||S.busy||S.turn!==0||S.winner!=null)return;
  if(S.spawn===type){S.spawn=null;updateHUD();return;}
- if(S.gold[0]<TYPES[type].cost){
+ const isT=type.charAt(0)==='T'&&type.charAt(1)===':';
+ const cost=isT?towerCost(type.slice(2)):TYPES[type].cost;
+ if(S.gold[0]<cost){
   sound('error');
   const g=$('goldText');g.classList.add('flash');setTimeout(()=>g.classList.remove('flash'),400);
   return;
@@ -365,7 +391,37 @@ export async function playerHeal(u,ally){
 export function handleClick(x,y){
  if(!S||S.busy||S.turn!==0||S.winner!=null||!inB(x,y))return;
  const u=unitAt(x,y);
+ if(S.mode==='towers'){
+  const tw=S.towers.find(t=>t.x===x&&t.y===y);
+  if(tw){S.selT=tw;S.sel=null;S.selB=null;S.reach=null;updateInfo();updateHUD();return;}
+  if(S.spawn&&S.spawn.charAt(0)==='T'&&S.spawn.charAt(1)===':'){
+   const tk=S.spawn.slice(2),d=TOWERS[tk];
+   const free=canBuildAt(x,y)&&!S.towers.some(t=>t.x===x&&t.y===y);
+   if(free&&S.gold[0]>=d.cost){
+    S.gold[0]-=d.cost;
+    S.towers.push({id:nextId(),type:tk,x,y,lvl:1,cd:0});
+    if(S.stats)S.stats.built++;
+    log('Построена башня '+d.name,'#bfdbfe');
+    sound('coin');addPopup(x,y,'✔','#86efac');
+    S.spawn=null;updateHUD();updateInfo();
+   }else{sound('error');S.spawn=null;updateHUD();}
+   return;
+  }
+ }
  if(S.spawn){
+  if(S.spawn.charAt(0)==='T'&&S.spawn.charAt(1)===':'){                    /* установка башни */
+   const tk=S.spawn.slice(2),d=TOWERS[tk];
+   const free=canBuildAt(x,y)&&!S.towers.some(t=>t.x===x&&t.y===y);
+   if(free&&S.gold[0]>=d.cost){
+    S.gold[0]-=d.cost;
+    S.towers.push({id:nextId(),type:tk,x,y,lvl:1,cd:0});
+    if(S.stats)S.stats.built++;
+    log(`Построена башня ${d.name}`,'#bfdbfe');
+    sound('coin');addPopup(x,y,'✔','#86efac');
+    S.spawn=null;updateHUD();updateInfo();
+   }else{sound('error');S.spawn=null;updateHUD();}
+   return;
+  }
   const ok=spawnTiles(0).some(t=>t.x===x&&t.y===y);
   if(ok&&S.gold[0]>=TYPES[S.spawn].cost){
    const d=TYPES[S.spawn];
