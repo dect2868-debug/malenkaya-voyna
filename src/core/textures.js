@@ -34,6 +34,7 @@ export function texBase(c,x,y,h){                     /* базовый грун
  c.beginPath();c.ellipse(14+h[1]*34,12+h[2]*32,15,9,h[1]*3,0,7);c.fill();
  c.fillStyle=M.deco==='sand'?'rgba(146,120,70,.18)':M.deco==='dry'?'rgba(214,193,133,.14)':'rgba(18,55,26,.15)';
  c.beginPath();c.ellipse(42+h[2]*14,42+h[3]*12,17,10,h[2]*2,0,7);c.fill();
+ if ((x + y) % 2 === 0) { c.fillStyle = 'rgba(255,255,255,.055)'; c.fillRect(0, 0, CELL, CELL); }
  texSpeck(c,x,y,14);
 }
 export function texDeco(c,x,y,h){                     /* украшения по материалу */

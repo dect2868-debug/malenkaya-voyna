@@ -237,14 +237,14 @@ export function updateHUD(){
   renderWavePanel();
   if(S&&S.mode==='towers'){
    const sl=$('shopLbl'),bl=$('bShopLbl'),eb=$('endBtn');
-   if(sl)sl.textContent='РџРѕСЃС‚СЂРѕРёС‚СЊ Р±Р°С€РЅСЋ';
-   if(bl)bl.textContent='Р‘Р°С€РЅРё СЃС‚РѕСЏС‚ СЃР°РјРё Рё СЃС‚СЂРµР»СЏСЋС‚ В· F W T M S A D R';
-   if(eb)eb.textContent=S.wave&&S.wave.active?'Р’РѕР»РЅР° РёРґС‘С‚вЂ¦':'в–¶ Р’РѕР»РЅР° '+(S.wave?Math.min(S.wave.n+1,WAVES):1);
+   if(sl)sl.textContent='Построить башню';
+   if(bl)bl.textContent='Башни стоят сами и стреляют · F W T M S A D R';
+   if(eb)eb.textContent=S.wave&&S.wave.active?'Волна идёт…':'▶ Волна '+(S.wave?Math.min(S.wave.n+1,WAVES):1);
   }else{
    const sl=$('shopLbl'),bl=$('bShopLbl'),eb=$('endBtn');
-   if(sl)sl.textContent='РќР°РЅСЏС‚СЊ СЋРЅРёС‚Р°';
-   if(bl)bl.textContent='РџРѕСЃС‚СЂРѕР№РєРё';
-   if(eb)eb.textContent=S&&S.turn===0?'Р—Р°РІРµСЂС€РёС‚СЊ С…РѕРґ вћњ':'РҐРѕРґ РїСЂРѕС‚РёРІРЅРёРєР°вЂ¦';
+   if(sl)sl.textContent='Нанять юнита';
+   if(bl)bl.textContent='Постройки';
+   if(eb)eb.textContent=S&&S.turn===0?'Завершить ход ➜':'Ход противника…';
   }
 }
 export function card(u,isSel){
@@ -390,15 +390,15 @@ export function updateInfo(){
   html+=bcard(hb,false);
   }else if(S.selT){
    const tw=S.selT,ts=towerStats(tw),max=tw.lvl>=towerMaxLvl(),cst=towerUpgradeCost(tw);
-   head='Р‘Р°С€РЅСЏ';
+   head='Башня';
    html='<div class="ucard mine"><div class="uhead"><span class="uic">'+TOWERS[tw.type].icon+'</span>'+
     '<div class="ut"><b>'+TOWERS[tw.type].name+' СѓСЂ. '+tw.lvl+'/'+towerMaxLvl()+'</b><span class="usub">'+TOWERS[tw.type].desc+'</span></div></div>'+
-    '<div class="stats"><div><label>РЈСЂРѕРЅ</label><b>'+ts.damage+'</b></div>'+
-    '<div><label>Р”Р°Р»СЊРЅ.</label><b>'+ts.range.toFixed(1)+'</b></div>'+
-    '<div><label>РЎРєРѕСЂРѕСЃС‚СЊ</label><b>'+ts.rate.toFixed(2)+'</b></div>'+
-    '<div><label>РЈСЂРѕРІРµРЅСЊ</label><b>'+tw.lvl+'</b></div></div>'+
-    (max?'<div class="upgRow"><button class="upgBtn" disabled>в­ђ РњР°РєСЃРёРјР°Р»СЊРЅС‹Р№ СѓСЂРѕРІРµРЅСЊ</button></div>':
-     '<div class="upgRow"><button class="upgBtn" id="upgTbtn" data-tid="'+tw.id+'"'+(S.gold[0]<cst?' disabled':'')+'>в¬† РЈР»СѓС‡С€РёС‚СЊ РґРѕ СѓСЂ. '+(tw.lvl+1)+' вЂ” <b>'+cst+'</b> рџ’°</button></div>')+
+    '<div class="stats"><div><label> ! U </label><b>'+ts.damage+'</b></div>'+
+    '<div><label>Дальн.</label><b>'+ts.range.toFixed(1)+'</b></div>'+
+    '<div><label>Скорость</label><b>'+ts.rate.toFixed(2)+'</b></div>'+
+    '<div><label>Уровень</label><b>'+tw.lvl+'</b></div></div>'+
+    (max?'<div class="upgRow"><button class="upgBtn" disabled>⭐ Максимальный уровень</button></div>':
+    '<div class="upgRow"><button class="upgBtn" id="upgTbtn" data-tid="'+tw.id+'"'+(S.gold[0]<cst?' disabled':'')+'>⬆ Улучшить до ур. '+(tw.lvl+1)+' — <b>'+cst+'</b> 💰</button></div>')+
     '</div>';
   }else if(ht){
   head='Клетка';

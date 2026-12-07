@@ -1,12 +1,12 @@
-﻿/* РђРІС‚РѕСЃРІРёРї РїРѕ РєР°СЂС‚Р°Рј Рё РґРµР№СЃС‚РІРёСЏРј: Р»РѕРІРёРј РѕС€РёР±РєРё РІСЂРµРјРµРЅРё РІС‹РїРѕР»РЅРµРЅРёСЏ РїСЂСЏРјРѕ РІ РёРіСЂРµ.
-   РџРѕРґРєР»СЋС‡Р°РµС‚СЃСЏ РєР°Рє РѕР±С‹С‡РЅС‹Р№ <script> РІ Р±СЂР°СѓР·РµСЂРµ, СЂРµР·СѓР»СЊС‚Р°С‚ РїРёС€РµС‚ РІ РєРѕРЅСЃРѕР»СЊ. */
+﻿/* Автосвип по картам и действиям: ловим ошибки времени выполнения прямо в игре.
+   Подключается как обычный <script> в браузере, результат пишет в консоль. */
 (function () {
   const errors = [];
   window.addEventListener('error', e => errors.push('ERR ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
   window.addEventListener('unhandledrejection', e => errors.push('REJ ' + ((e.reason && e.reason.message) || e.reason)));
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const MW = window.MW;
-  if (!MW) { console.log('SWEEP: РЅРµС‚ MW'); return; }
+  if (!MW) { console.log('SWEEP: нет MW'); return; }
   const R = MW.rules, M = MW.map, St = MW.state, UI = MW.ui;
   const MAPIDS = ['classic', 'river', 'islands', 'arena', 'artillery', 'pass', 'fortress', 'valley', 'labyrinth', 'village'];
   const report = [];
@@ -38,25 +38,24 @@
         await wait(60);
         await R.endTurn();
         await wait(250);
-        report.push((errors.length === before ? 'OK   ' : 'FAIL ') + id.padEnd(10) + ' СЋРЅРёС‚РѕРІ:' + S.units.length + ' РїРѕСЃС‚СЂРѕРµРє:' + S.builds.length);
+        report.push((errors.length === before ? 'OK   ' : 'FAIL ') + id.padEnd(10) + ' юнитов:' + S.units.length + ' построек:' + S.builds.length);
       } catch (e) {
-        report.push('FAIL ' + id.padEnd(10) + ' РёСЃРєР»СЋС‡РµРЅРёРµ: ' + (e && e.message || e));
+        report.push('FAIL ' + id.padEnd(10) + ' исключение: ' + (e && e.message || e));
       }
     }
-    /* СЂРµР¶РёРјС‹ */
-    for (const [mode, mapId] of [['defense', null], ['skirmish', null]]) {
+    for (const mode of ['defense', 'skirmish', 'towers']) {
       const before = errors.length;
       try {
-        await R.newGame('normal', mapId, mode);
+        await R.newGame('normal', null, mode);
         await wait(200);
-        report.push((errors.length === before ? 'OK   ' : 'FAIL ') + ('СЂРµР¶РёРј:' + mode).padEnd(10) + ' РєР°СЂС‚Р°:' + St.S.mapId);
-      } catch (e) { report.push('FAIL СЂРµР¶РёРј:' + mode + ' ' + (e && e.message || e)); }
+        report.push((errors.length === before ? 'OK   ' : 'FAIL ') + ('режим:' + mode).padEnd(10) + ' карта:' + St.S.mapId);
+      } catch (e) { report.push('FAIL режим:' + mode + ' ' + (e && e.message || e)); }
     }
     console.log('=== SWEEP ===');
     for (const r of report) console.log('  ' + r);
-    console.log('=== РћРЁРР‘РљР (' + errors.length + ') ===');
+    console.log('=== ОШИБКИ (' + errors.length + ') ===');
     for (const e of [...new Set(errors)].slice(0, 20)) console.log('  ' + e);
-    console.log('=== РљРћРќР•Р¦ SWEEP ===');
+    console.log('=== КОНЕЦ SWEEP ===');
     window.__sweep = { report, errors: [...new Set(errors)] };
   })();
 })();
