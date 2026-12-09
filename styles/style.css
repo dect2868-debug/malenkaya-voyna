@@ -37,8 +37,11 @@ canvas{display:block;width:100%;height:auto;cursor:pointer;background:#4d8140;to
 #resetBtn:hover{background:#374151;color:#e5e7eb}
 #menuBtn{padding:12px 14px;border:1px solid #374151;border-radius:10px;background:#1f2937;color:#9ca3af;font-family:inherit;font-weight:700;font-size:13px;cursor:pointer;transition:.15s}
 #menuBtn:hover{background:#374151;color:#e5e7eb}
-#sndBtn{padding:12px 12px;border:1px solid #374151;border-radius:10px;background:#1f2937;font-size:15px;line-height:1;cursor:pointer;transition:.15s}
+#sndBtn,#camBtn,#camRstBtn{padding:12px 12px;border:1px solid #374151;border-radius:10px;background:#1f2937;font-size:15px;line-height:1;cursor:pointer;transition:.15s}
 #sndBtn:hover{background:#374151}
+/* кнопки камеры — только в 3D-движке */
+#camBtn,#camRstBtn{display:none}
+body.cam3d #camBtn,body.cam3d #camRstBtn{display:block}
 #sndBtn.off{opacity:.45}
 /* ===== СЕНСОРНЫЙ ВВОД / КНОПКА ОТМЕНЫ ===== */
 button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
@@ -261,7 +264,7 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
  .bw{min-width:84px}
  #turnPill{min-width:80px;padding:5px 9px}
  .actions{margin-left:0;flex:1;justify-content:flex-end;flex-wrap:wrap;gap:7px}
- #endBtn,#resetBtn,#menuBtn,#sndBtn{padding:10px 11px;font-size:12.5px}
+ #endBtn,#resetBtn,#menuBtn,#sndBtn,#camBtn{padding:10px 11px;font-size:12.5px}
  .box{padding:9px 10px}
  #info{min-height:0}
  #log{max-height:84px}

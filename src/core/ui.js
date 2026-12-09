@@ -64,7 +64,8 @@ export function renderInfo(){
   '<li><span class="kbd">S</span> <span class="kbd">A</span> <span class="kbd">D</span> <span class="kbd">R</span> — лесопилка, арсенал, склад, рудник</li>'+
   '<li><span class="kbd">E</span> — завершить ход · <span class="kbd">Esc</span> / ПКМ — отмена</li>'+
   '<li>Клик или тап — выбор, движение, атака, захват деревни</li>'+
-  '<li>В 3D: правая кнопка мыши — поворот камеры, колесо — зум, двойной клик — сброс вида</li>'+
+  '<li>В 3D камера двигается: <b>протяжка ЛКМ</b> (или одним пальцем) — сдвиг, <b>ПКМ + протяжка</b> — поворот, <b>колесо</b> / щипок двумя пальцами — зум</li>'+
+  '<li><span class="kbd">Стрелки</span> — сдвиг камеры · <span class="kbd">C</span> — сброс вида · <span class="kbd">V</span> — вид от первого лица</li>'+
   '<li>На телефоне: нижняя панель с кнопкой «Ход» и ✕ для отмены</li></ul></section>'+
   '<section><h4><span>🧑‍⚔️</span>Юниты</h4><table><tr><th></th><th>Юнит</th><th>Цена</th><th>HP</th><th>Атака</th><th>Дальн.</th><th>Шаг</th><th>Особенность</th></tr>'+unitRows+'</table></section>'+
   '<section><h4><span>🏗</span>Постройки</h4><table><tr><th></th><th>Постройка</th><th>Цена</th><th>HP</th><th>Эффект</th></tr>'+buildRows+'</table></section>'+
@@ -562,7 +563,13 @@ $('mCancel').addEventListener('click',cancelMode);
 $('cancelBtn').addEventListener('click',cancelMode);
 $('resetBtn').addEventListener('click',()=>{if(S)newGame(S.diff,S.mapId,S.mode,S.level);});
 $('menuBtn').addEventListener('click',showMenu);
-$('sndBtn').addEventListener('click',()=>{
+ $('camRstBtn').addEventListener('click',()=>{
+  if(window.MW3D&&window.MW3D.reset){window.MW3D.reset();sound('select');}
+ });
+  $('camBtn').addEventListener('click',()=>{
+  if(window.MW3D&&window.MW3D.toggleCam){window.MW3D.toggleCam();sound('select');}
+ });
+ $('sndBtn').addEventListener('click',()=>{
  setMuted(!muted);
  try{localStorage.setItem('mw_muted',muted?'1':'0');}catch(e){}
  const b=$('sndBtn');b.textContent=muted?'🔇':'🔊';b.classList.toggle('off',muted);

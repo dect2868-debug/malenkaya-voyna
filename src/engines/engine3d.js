@@ -5,13 +5,14 @@
    ============================================================ */
 import * as THREE from '../../vendor/three.module.min.js';
 import {SIDES,BUILDS,TYPES,MAPS,W,H} from '../core/data.js';
-import {S,hover,popups,prunePopups,setHover} from '../core/state.js';
+import {S,hover,popups,prunePopups,setHover,addPopup} from '../core/state.js';
 import {hash,inB,$,shadeC} from '../core/util.js';
 import {texTile} from '../core/textures.js';
 import {spawnTiles,canBuildAt,tile} from '../core/map.js';
 import {handleClick,actionTargets,cancelMode} from '../core/rules.js';
 import {updateInfo} from '../core/ui.js';
 import {tickTowers,enemyPos,TOWERS,towerStats} from '../core/towers.js';
+import {clampTarget as clampTarget2,panDelta,zoomAround,pixelScale,clampZoom} from '../core/camera.js';
 const OVX=document.getElementById('cv').getContext('2d');   /* слой HUD (только для 2D-движка) */
 const badgeCache=new Map(), popupCache=new Map(), popupSprites=new Map();
 let barRoot=null, selMarker=null, dust=null, sunGlow=null, shadowTex=null, glowTex=null;
@@ -55,10 +56,14 @@ const unitObjs = new Map(), propObjs = new Map(), bldObjs = new Map();
 const towerObjs = new Map(), foeObjs = new Map();
 const hiPool = [], waterTiles = [];
 let selRing = null, hoverMesh = null, cv3 = null;
-let camAz = 0, camElev = 0.62, camDist = 13.4, camInit = false, camMode = 'top';
-let clouds = [], fpTarget = new THREE.Vector3();
-const camTarget = new THREE.Vector3(0, 0, -0.7);
-let lastT = performance.now(), bldSig = '', dragCam = false, lastPX = 0;
+let camAz = 0, camElev = 0.72, camZoom = 1, camInit = false, camMode = 'top';
+const CAM_HOME = { az: 0, el: 0.72, zoom: 1, y: 0.1 };   /* вид по умолчанию */
+let clouds = [];
+const camTarget = new THREE.Vector3(0, 0, 0);            /* точка, на которую смотрим */
+const BOARD_HX = COLSW / 2, BOARD_HZ = ROWSW / 2;
+let lastT = performance.now(), bldSig = '';
+let tmpCam = null, fitCache = { key: '', d: 18 };
+let fpYaw = 0, fpPitch = -0.09;                          /* поворот головы в режиме от 1-го лица */
 
 /* ---------- атмосфера по картам ---------- */
 /* ---------- атмосфера по картам (стиль TDS: ярко и чисто) ---------- */
@@ -154,6 +159,7 @@ function makeDust() {
 /* ---------- сцена ---------- */
 export function boot() {
   document.body.classList.add('eng3d');
+  document.body.classList.add('cam3d');
   const st = document.createElement('style');
   st.textContent = `body.eng3d #boardWrap{aspect-ratio:3/2}
 body.eng3d #cv3{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:none;z-index:1;background:#0b1220;cursor:pointer}
@@ -176,7 +182,7 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
 
   SCENE = new THREE.Scene();
   SCENE.background = new THREE.Color(0x0a1020);
-  SCENE.fog = new THREE.Fog(0x0a1020, 18, 40);
+  SCENE.fog = new THREE.Fog(0xcdeeff, 26, 95);
 
   /* градиентное небо — вместо однотонной заливки */
   const sky = new THREE.Mesh(
@@ -245,7 +251,7 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
   SCENE.add(groundMesh);
 
   /* подложка-земля вокруг поля (яркая зелёная равнина, как в TDS) */
-  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(140, 140).rotateX(-Math.PI / 2),
+  const skirt = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2),
     M(0x5aa84c, { roughness: 1 }));
   skirt.position.y = -0.26;
   skirt.receiveShadow = true;
@@ -277,10 +283,10 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
   fxRoot.add(hoverMesh);
 
   const small = window.innerWidth < 760;
-  camElev = small ? 0.95 : 0.8;
-  camDist = small ? 16.2 : 14.6;
+  camElev = small ? 0.86 : 0.72;      /* наклон камеры */
   CAM.fov = small ? 56 : 52;
   CAM.updateProjectionMatrix();
+  fitCache.key = '';                  /* пересчитать расстояние под поле */
   /* облака (стиль TDS) */
   for (let i = 0; i < 9; i++) {
    const cg = new THREE.Group();
@@ -315,9 +321,19 @@ body.eng3d #boardWrap:after{content:'';position:absolute;inset:0;pointer-events:
     proj: (wx, wy, wz) => project(wx, wy, wz),
     cellPos: (x, y) => { const wx = cellWX(x), wz = cellWZ(y); return { wx, wz, y: terrH(wx, wz) }; },
     stats: () => ({ units: unitObjs.size, props: propRoot.children.length, builds: bldObjs.size, cam: CAM.position.toArray().map(v => +v.toFixed(2)) }),
+    toggleCam: () => { camMode = camMode === 'fp' ? 'top' : 'fp'; return camMode; },
+    camMode: () => camMode,
+    ground: (cx, cy) => groundAt(cx, cy),
+    reset: () => resetCam(),
+    pan: (dx, dz) => panCam(dx, dz),
+    zoom: (f) => zoomCam(f),
+    state: () => ({ mode: camMode, az: +camAz.toFixed(3), el: +camElev.toFixed(3), zoom: +camZoom.toFixed(3),
+      dist: +camDistance().toFixed(2), target: camTarget.toArray().map(v => +v.toFixed(2)) }),
     setCam: (az, el, d, fov) => {
-      camAz = az; camElev = el; camDist = d;
+      camAz = az; camElev = el;
       if (fov) { CAM.fov = fov; CAM.updateProjectionMatrix(); }
+      fitCache.key = '';
+      if (d) { const fit = fitDistance(camAz, camElev, CAM.fov, CAM.aspect || 1.5, .99); camZoom = d / fit; }
       updateCam();
     },
     render: () => { if (R && S) { syncUnits(performance.now() / 1000); syncHighlights(); syncPopups(performance.now()); R.render(SCENE, CAM); } }
@@ -340,24 +356,106 @@ export function available(){
  return !!(probe.getContext('webgl2')||probe.getContext('webgl'));
 }
 
+/* ---------- камера: подгонка под поле, зум, панорама ---------- */
+const PLANE_G = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+/* точка поля под курсором (мировые координаты) */
+function groundAt(cx, cy){
+  if(!cv3 || !CAM || !RAY) return null;
+  const r = cv3.getBoundingClientRect();
+  const nx = (cx - r.left) / r.width * 2 - 1;
+  const ny = -(cy - r.top) / r.height * 2 + 1;
+  RAY.setFromCamera({ x: nx, y: ny }, CAM);
+  const p = new THREE.Vector3();
+  return RAY.ray.intersectPlane(PLANE_G, p) ? p : null;
+}
+const BOARD_CORNERS = [[-7,-5],[7,-5],[-7,5],[7,5],[0,-5],[0,5],[-7,0],[7,0]];
+function boardCorners(){
+  /* точки поля: земля + верхний край деревьев/башен (2.2) */
+  const pts = [];
+  for (const c of BOARD_CORNERS) { pts.push(new THREE.Vector3(c[0], 0, c[1])); pts.push(new THREE.Vector3(c[0], 2.2, c[1])); }
+  return pts;
+}
+/* расстояние, при котором поле целиком в кадре */
+function fitDistance(az, el, fov, aspect, margin){
+  if(!tmpCam) tmpCam = new THREE.PerspectiveCamera(fov, aspect, .1, 400);
+  const cam = tmpCam;
+  cam.fov = fov; cam.aspect = aspect; cam.updateProjectionMatrix();
+  const pts = boardCorners();
+  let d = 18;
+  for(let it = 0; it < 12; it++){
+    const dir = new THREE.Vector3(Math.sin(az)*Math.cos(el), Math.sin(el), Math.cos(az)*Math.cos(el));
+    cam.position.copy(dir).multiplyScalar(d);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld(true);
+    let mx = 0;
+    for(const c of pts){
+      const q = c.clone().project(cam);
+      mx = Math.max(mx, Math.abs(q.x), Math.abs(q.y));
+    }
+    if(!isFinite(mx) || mx < 1e-4) break;
+    const ratio = mx / margin;
+    d *= ratio;
+    if(Math.abs(ratio - 1) < .004) break;
+  }
+  return d;
+}
+function camDistance(){
+  const key = camAz.toFixed(3) + '|' + camElev.toFixed(3) + '|' + CAM.fov + '|' + (CAM.aspect || 1.5).toFixed(3);
+  if(fitCache.key !== key) fitCache = { key, d: fitDistance(camAz, camElev, CAM.fov, CAM.aspect || 1.5, .99) };
+  return fitCache.d * camZoom;
+}
+function clampTarget(){
+  clampTarget2(camTarget, BOARD_HX, BOARD_HZ);
+}
+export function resetCam(){
+  camAz = CAM_HOME.az; camElev = CAM_HOME.el; camZoom = CAM_HOME.zoom;
+  camTarget.set(0, CAM_HOME.y, 0); camMode = 'top'; fpYaw = 0; fpPitch = -0.09;
+  camInit = false; updateCam();
+}
+export function panCam(dx, dz){
+  camTarget.x += dx; camTarget.z += dz; clampTarget(); updateCam();
+}
+export function zoomCam(f, cx, cy){
+  const g = (cx != null && cy != null) ? groundAt(cx, cy) : null;
+  const r = zoomAround(camZoom, f, g, camTarget);
+  camZoom = r.zoom;
+  camTarget.x = r.target.x; camTarget.z = r.target.z;
+  clampTarget();
+  updateCam();
+}
+
 export function updateCam() {
-  const r = camDist, az = camAz, el = camElev;
-  let tx, ty, tz;
+  let tx, ty, tz, lx, ly, lz;
   if (camMode === 'fp' && S && S.hq) {
-   /* вид от первого лица: стоим у своего штаба и смотрим на вражеский */
+   /* вид от первого лица: стоим за своим штабом и смотрим вдоль пути врага */
    const h = S.hq[0], e = S.hq[1];
-   const back = 1.6;
-   const dx = cellWX(h.x) - cellWX(e.x), dz = cellWZ(h.y) - cellWZ(e.y);
-   const len = Math.max(.001, Math.hypot(dx, dz));
-   tx = cellWX(h.x) + dx / len * back; ty = 1.5; tz = cellWZ(h.y) + dz / len * back;
-   fpTarget.set(cellWX(e.x), .4, cellWZ(e.y));
+   let px = e.x, pz = e.y;
+   if (S.wave && S.wave.path && S.wave.path.length) {      /* смотрим по пути, а не в угол */
+    const pt = S.wave.path[Math.min(S.wave.path.length - 1, 3)];
+    px = pt.x; pz = pt.y;
+   }
+   const ax = cellWX(h.x), az2 = cellWZ(h.y);
+   const dx = cellWX(px) - ax, dz = cellWZ(pz) - az2;
+   const base = Math.atan2(dx, dz);
+   const ang = base + fpYaw;
+   const eye = 1.85, back = 2.2;
+   tx = ax - Math.sin(ang) * back;
+   ty = eye;
+   tz = az2 - Math.cos(ang) * back;
+   lx = ax + Math.sin(ang) * 12;
+   ly = eye + Math.tan(fpPitch) * 12;
+   lz = az2 + Math.cos(ang) * 12;
   } else {
-   tx = Math.sin(az) * r * Math.cos(el), ty = r * Math.sin(el), tz = Math.cos(az) * r * Math.cos(el) + camTarget.z;
-   fpTarget.set(camTarget.x, camTarget.y, camTarget.z);
+   const d = camDistance(), az = camAz, el = camElev;
+   const drift = Math.sin(performance.now() / 9000) * .01;   /* лёгкий «дрейф» камеры */
+   tx = camTarget.x + Math.sin(az + drift) * d * Math.cos(el);
+   ty = Math.max(2.2, camTarget.y + d * Math.sin(el));
+   tz = camTarget.z + Math.cos(az + drift) * d * Math.cos(el);
+   lx = camTarget.x; ly = camTarget.y; lz = camTarget.z;
   }
   if (!camInit) { CAM.position.set(tx, ty, tz); camInit = true; }
-  else CAM.position.lerp(new THREE.Vector3(tx, ty, tz), camMode === 'fp' ? .09 : .16);
-  CAM.lookAt(fpTarget);
+  else CAM.position.lerp(new THREE.Vector3(tx, ty, tz), camMode === 'fp' ? .22 : .18);
+  CAM.lookAt(lx, ly, lz);
 }
 
 export function resize3D() {
@@ -799,45 +897,151 @@ export function cellXY3D(e) {
   return { x: Math.floor(p.x + COLSW / 2), y: Math.floor(p.z + ROWSW / 2) };
 }
 export function bindInput() {
+  const active = new Map();          /* активные указатели */
+  let mode = null;                   /* pan | orbit | pinch */
+  let moved = false, tap = null, orbitMoved = false;
+  let panLast = null;
+  let pinchBase = 0, pinchZoom0 = 1, pinchMid = null;
+
+  /* сдвиг камеры мышью/пальцем: экранные пиксели -> мировые единицы */
+  function panBy(dx, dy){
+    if(!dx && !dy) return;
+    const scale = pixelScale(camDistance(), CAM.fov, cv3.clientHeight);
+    const d = panDelta(dx, dy, camAz, scale);
+    camTarget.x += d.x;
+    camTarget.z += d.z;
+    clampTarget();
+    updateCam();
+  }
+  function startPan(e){ panLast = { x: e.clientX, y: e.clientY }; }
+  function doPan(e){
+    if(!panLast) return;
+    const dx = e.clientX - panLast.x, dy = e.clientY - panLast.y;
+    panLast = { x: e.clientX, y: e.clientY };
+    panBy(dx, dy);
+  }
+  function pinchState(){
+    const pts = [...active.values()];
+    if(pts.length < 2) return null;
+    return { d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
+             mx: (pts[0].x + pts[1].x) / 2, my: (pts[0].y + pts[1].y) / 2 };
+  }
+
   cv3.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' && e.button === 2) { dragCam = true; lastPX = e.clientX; cv3.setPointerCapture(e.pointerId); return; }
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const c = cellXY3D(e);
-    if (!inB(c.x, c.y)) return;
-    setHover(c);
-    handleClick(c.x, c.y);
-    updateInfo();
+    try { cv3.setPointerCapture(e.pointerId); } catch (err) {}
+    active.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
+    if (e.pointerType === 'mouse') {
+      if (e.button === 2) { mode = 'orbit'; orbitMoved = false; return; }        /* ПКМ — поворот */
+      if (e.button === 1) { mode = 'pan'; startPan(e); return; }                 /* средняя — сдвиг */
+      if (e.button !== 0) return;
+      /* ЛКМ: клик по клетке, а протяжка — сдвиг камеры */
+      tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      startPan(e);
+      return;
+    }
+    /* сенсор: один палец — сдвиг, два — пинч (зум) */
+    if (active.size === 2) {
+      const st = pinchState();
+      if (st) { pinchBase = st.d; pinchZoom0 = camZoom; pinchMid = { x: st.mx, y: st.my }; }
+      mode = 'pinch'; tap = null; return;
+    }
+    tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    startPan(e);
   });
+
   cv3.addEventListener('pointermove', e => {
-    if (dragCam) { camAz -= (e.clientX - lastPX) * 0.006; lastPX = e.clientX; updateCam(); return; }
+    const rec = active.get(e.pointerId);
+    if (rec) { rec.x = e.clientX; rec.y = e.clientY; }
+    const thr = e.pointerType === 'mouse' ? 8 : 14;      /* на телефоне порог больше */
+    if (rec && (Math.abs(e.clientX - rec.sx) > thr || Math.abs(e.clientY - rec.sy) > thr)) moved = true;
+
+    if (mode === 'orbit') {
+      const dx = e.clientX - rec.sx, dy = e.clientY - rec.sy;
+      if (Math.abs(dx) + Math.abs(dy) > 4) orbitMoved = true;
+      if (camMode === 'fp') {                 /* в режиме от 1-го лица — крутим голову */
+        fpYaw = Math.max(-1.2, Math.min(1.2, fpYaw - dx * .006));
+        fpPitch = Math.max(-.55, Math.min(.5, fpPitch + dy * .004));
+      } else {
+        camAz -= dx * .006;
+        camElev = Math.max(.22, Math.min(1.38, camElev + dy * .004));
+      }
+      rec.sx = e.clientX; rec.sy = e.clientY;
+      updateCam();
+      return;
+    }
+    if (mode === 'pinch') {
+      const st = pinchState();
+      if (st && pinchBase > 8) {
+        /* разводим пальцы -> приближаем */
+        camZoom = clampZoom(pinchZoom0 * (pinchBase / st.d));
+        if (pinchMid) panBy(st.mx - pinchMid.x, st.my - pinchMid.y);
+        pinchMid = { x: st.mx, y: st.my };
+      }
+      updateCam();
+      return;
+    }
+    if (mode === 'pan') { doPan(e); return; }
+    if (tap && moved && active.size === 1) { mode = 'pan'; doPan(e); return; }
+
+    /* обычное наведение мышью */
+    if (e.pointerType !== 'mouse') return;
     const c = cellXY3D(e);
     if (!inB(c.x, c.y)) { if (hover) { setHover(null); updateInfo(); } return; }
     const changed = !hover || hover.x !== c.x || hover.y !== c.y;
     setHover(c);
     if (changed) updateInfo();
   });
-  window.addEventListener('pointerup', () => { dragCam = false; });
-  cv3.addEventListener('pointerleave', () => { if (hover) { setHover(null); updateInfo(); } });
-  cv3.addEventListener('contextmenu', e => { e.preventDefault(); cancelMode(); });
+
+  const finish = e => {
+    const rec = active.get(e.pointerId);
+    active.delete(e.pointerId);
+    if (e.type === 'pointerup' && e.button === 2 && !moved && !orbitMoved) cancelMode();
+    if (tap && tap.id === e.pointerId && !moved && rec) {
+      const c = cellXY3D(e);
+      if (inB(c.x, c.y)) { setHover(c); handleClick(c.x, c.y); updateInfo(); }
+    }
+    if (active.size === 0) { mode = null; moved = false; tap = null; panLast = null; pinchBase = 0; pinchMid = null; }
+    else if (active.size === 1) {
+      const rest = [...active.values()][0];
+      mode = 'pan'; panLast = { x: rest.x, y: rest.y }; pinchBase = 0; pinchMid = null;
+    }
+  };
+  cv3.addEventListener('pointerup', finish);
+  cv3.addEventListener('pointercancel', finish);
+  cv3.addEventListener('pointerleave', e => { if (hover) { setHover(null); updateInfo(); } });
+  /* ПКМ без протяжки — отмена постройки; с протяжкой — поворот камеры */
+  cv3.addEventListener('contextmenu', e => { e.preventDefault(); });
+
   window.addEventListener('keydown', e => {
-   if (e.key === 'v' || e.key === 'V' || e.key === 'щ' || e.key === 'Щ') {
-    camMode = camMode === 'fp' ? 'top' : 'fp';
-    camInit = false;
-    addPopup(S && S.hq ? S.hq[0].x : 0, S && S.hq ? S.hq[0].y : 0,
-      camMode === 'fp' ? 'Вид от первого лица' : 'Вид сверху', '#93c5fd');
-   }
+    const k = e.key;
+    const menu = document.getElementById('menu');
+    if (k === 'v' || k === 'V' || k === 'щ' || k === 'Щ') {
+      camMode = camMode === 'fp' ? 'top' : 'fp';
+      addPopup(S && S.hq ? S.hq[0].x : 0, S && S.hq ? S.hq[0].y : 0,
+        camMode === 'fp' ? 'Вид от первого лица' : 'Вид сверху', '#93c5fd');
+      return;
+    }
+    if (menu && !menu.hidden) return;          /* в меню камеру не трогаем */
+    if (k === 'c' || k === 'C' || k === 'с' || k === 'С') { resetCam(); e.preventDefault(); return; }
+    if (k === '+' || k === '=') { zoomCam(.86); e.preventDefault(); return; }
+    if (k === '-' || k === '_') { zoomCam(1.16); e.preventDefault(); return; }
+    if (k.indexOf('Arrow') === 0) {
+      e.preventDefault();
+      const step = camDistance() * .09;
+      if (k === 'ArrowLeft') camTarget.x -= step;
+      if (k === 'ArrowRight') camTarget.x += step;
+      if (k === 'ArrowUp') camTarget.z -= step;
+      if (k === 'ArrowDown') camTarget.z += step;
+      clampTarget(); updateCam();
+    }
   });
+
   cv3.addEventListener('wheel', e => {
     e.preventDefault();
-    camDist = Math.max(8.5, Math.min(21, camDist + e.deltaY * 0.012));
-    updateCam();
+    zoomCam(1 + e.deltaY * .0012, e.clientX, e.clientY);
   }, { passive: false });
-  cv3.addEventListener('dblclick', () => {
-    const sm = window.innerWidth < 760;
-    camAz = 0; camElev = sm ? 0.95 : 0.8; camDist = sm ? 13.2 : 12;
-    CAM.fov = sm ? 56 : 52; CAM.updateProjectionMatrix();
-    updateCam();
-  });
+
+  cv3.addEventListener('dblclick', e => { e.preventDefault(); resetCam(); });
 }
 
 /* ---------- подсветки ---------- */
